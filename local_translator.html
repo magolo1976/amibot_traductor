@@ -2437,6 +2437,9 @@
                 </div>
 
                 <div class="tab-panel active" id="tab-providers">
+                <div class="setting-row"><strong>TranslateGemma 4B (local)</strong> — el modelo se carga automáticamente desde la carpeta modelos al iniciar el servidor.</div>
+                <div class="setting-row"><button type="button" class="pull-btn" id="retryLocalServerBtn">Comprobar conexión</button><span style="margin-left:12px">Servidor local: http://127.0.0.1:8080</span></div>
+                <div id="legacyProviderControls" hidden>
                 <div class="setting-row">
                     <span class="setting-label">Registered providers <button type="button" class="hint" aria-label="How providers work" data-tip="Click a row or press &quot;Use&quot; to activate that provider. Press the Check button to test the server and fetch its models: nothing connects until you press it. Open the arrow next to the model name to pick that provider's model."><svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg></button></span>
                 </div>
@@ -2466,6 +2469,7 @@
                     <option value="http://localhost:3001/v1">AnythingLLM desktop server</option>
                     <option value="http://localhost:8000/v1">vLLM / LocalAI</option>
                 </datalist>
+                </div><!-- legacyProviderControls -->
                 </div>
 
                 <div class="tab-panel" id="tab-translation">
@@ -3317,6 +3321,8 @@
                     model: ''
                 }];
             }
+            // Single local model: discard legacy provider/API-key settings.
+            providers = [{ id: "local-translategemma", name: "TranslateGemma 4B", url: "http://127.0.0.1:8080/v1", key: "", model: "" }];
             // Migrate the former default Ollama provider without changing custom endpoints.
             providers.forEach(p => {
                 if (/^https?:\/\/(localhost|127\.0\.0\.1):11434\/v1\/?$/i.test(p.url || '') && p.name === 'Ollama (local)') {
@@ -3527,8 +3533,8 @@
                 p._ollama = serverIsOllama;
                 p._connError = null;
                 connStatus[p.id] = 'ok';
-                if (!p.model) {
-                    // First model on this provider: prefer a translateGemma one
+                if (!p.model || !serverModels.includes(p.model)) {
+                    // Select the only local model automatically
                     p.model = serverModels.find(m => /translategemma.*(?:4b|latest)/i.test(m)) || serverModels.find(m => m.toLowerCase().includes('translategemma')) || serverModels[0] || '';
                     if (p.model) saveSettings();
                 }
@@ -3559,8 +3565,8 @@
         // Reflect model state on the Translate button (the model now lives on each provider)
         function checkModelStatus() {
             const p = activeProvider();
-            // A saved model is trusted even before any Check button press
-            const ready = !!(p && p.model);
+            // Only enable translation after the local server confirms a model.
+            const ready = !!(p && p.model && connStatus[p.id] === "ok");
             translateBtn.disabled = !ready;
             // Model downloads are only possible on Ollama (the OpenAI API has no pull endpoint)
             pullBtn.style.display = (p && p._ollama) ? 'inline-block' : 'none';
@@ -6419,6 +6425,8 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
         showView(currentView);
         renderHistory();
         paintActiveStatus();
+        document.getElementById("retryLocalServerBtn").addEventListener("click", checkConnection);
+        checkConnection();
     </script>
 </body>
 </html>
