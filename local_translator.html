@@ -3693,10 +3693,13 @@
                             }
                         }
                     } else if (kind === 'docx') {
+                        if (typeof mammoth === 'undefined') throw new Error('Word reader failed to load. Check the internet connection and reload.');
                         doc.text = await extractDocxText(file);
+                        if (!doc.text.trim()) throw new Error('No readable text found in this Word document.');
                         doc.md = true;
                     } else {
                         doc.text = await file.text();
+                        if (!doc.text.trim()) throw new Error('The text file is empty.');
                         doc.md = kind === 'md' || looksMarkdown(doc.text);
                     }
                     docs.push(doc);
@@ -3880,7 +3883,8 @@
             const MAX_PAGES = 20; // safety cap
             const arrayBuffer = await file.arrayBuffer();
             const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-            const numPages = Math.min(pdf.numPages, MAX_PAGES);
+            if (pdf.numPages > MAX_PAGES) throw new Error(`Scanned PDF has ${pdf.numPages} pages; the current vision limit is ${MAX_PAGES}. No pages were skipped or silently translated partially.`);
+            const numPages = pdf.numPages;
             const images = [];
 
             for (let i = 1; i <= numPages; i++) {
@@ -3896,10 +3900,6 @@
                 // release the canvas backing store before rendering the next page
                 canvas.width = 0;
                 canvas.height = 0;
-            }
-
-            if (pdf.numPages > MAX_PAGES) {
-                showError(`Note: this PDF has ${pdf.numPages} pages; only the first ${MAX_PAGES} will be translated.`);
             }
 
             return images;
@@ -4176,7 +4176,8 @@
                     srcLang: null, srcCode: null, srcState: 'idle', tgt: targetLang.value, tgtLocked: false }];
                 activeDocId = docs[0].id;
             }
-            const queue = docs.filter(d => d.status !== 'error');
+            // Allow failed documents to be retried; a previous error must not silently skip them.
+            const queue = docs.slice();
 
             currentAbort = new AbortController();
             batchCancelRequested = false;
@@ -4235,7 +4236,7 @@
                             }
                         } else {
                             const text = (d.text || '').trim();
-                            if (!text) { d.status = 'done'; continue; }
+                            if (!text) throw new Error('Document has no text to translate.');
                             if (!d.srcLang && sourceLang.value === 'auto') {
                                 translateBtn.innerHTML = '<span class="loading-spinner"></span>Detecting language...';
                                 setProgPhase(queue.length > 1 ? phase : 'Detecting language...');
@@ -4258,6 +4259,8 @@
                                 result += (i > 0 ? '\n\n' : '') + await translateText(chunks[i], appendToken, md, d);
                             }
                         }
+                        if (batchCancelRequested || currentAbort.signal.aborted) throw new DOMException('Translation cancelled', 'AbortError');
+                        if (!result || !result.trim()) throw new Error('The translation service returned an empty result.');
                         d.output = result;
                         d.translated = true;
                         d.status = 'done';
