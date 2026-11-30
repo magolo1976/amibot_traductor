@@ -3317,6 +3317,14 @@
                     model: ''
                 }];
             }
+            // Migrate the former default Ollama provider without changing custom endpoints.
+            providers.forEach(p => {
+                if (/^https?:\/\/(localhost|127\.0\.0\.1):11434\/v1\/?$/i.test(p.url || '') && p.name === 'Ollama (local)') {
+                    p.url = 'http://localhost:8080/v1';
+                    p.name = 'llama.cpp (local)';
+                    p.model = ''; // llama-server exposes its own GGUF model identifier
+                }
+            });
             activeProviderId = (s.activeProviderId && providers.some(p => p.id === s.activeProviderId))
                 ? s.activeProviderId
                 : providers[0].id;
@@ -3489,7 +3497,7 @@
                 p._connError = 'The server URL is not a valid http(s) URL.';
                 statusDot.className = 'status-dot disconnected';
                 statusText.textContent = 'Invalid server URL';
-                showProviderError('The server URL is not a valid http(s) URL. Examples: http://localhost:11434/v1 (Ollama), http://localhost:8080/v1 (llama.cpp), http://192.168.1.20:1234/v1 (LM Studio on your LAN).');
+                showProviderError('The server URL is not a valid http(s) URL. Examples: http://localhost:8080/v1 (llama.cpp), http://192.168.1.20:1234/v1 (LM Studio on your LAN).');
                 renderProviders();
                 checkModelStatus();
                 setCheckBusy(p.id, false);
