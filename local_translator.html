@@ -4185,6 +4185,8 @@
             translateBtn.innerHTML = '<span class="loading-spinner"></span>Translating...';
             outputText.value = '';
             lastOutput = '';
+            downloadBtn.disabled = true;
+            downloadBtn.title = 'Translation in progress';
             hideError();
 
             const estOut = queue.reduce((a, d) => a + (d.imageBase64 ? 1500 : d.pdfPages ? 1500 * d.pdfPages.length : (d.text || '').length), 0);
@@ -4192,6 +4194,7 @@
             statsNewRun();
 
             let streamStarted = false;
+            let runIncomplete = false;
             const appendToken = (token) => {
                 if (!streamStarted) {
                     outputText.value = '';
@@ -4260,6 +4263,9 @@
                         d.status = 'done';
                         saveHistoryEntry((d.imageBase64 || d.pdfPages) ? `[image/PDF: ${d.name}]` : (d.text || ''), result, docStartedAt, queue.length > 1 ? d.name : null, d);
                     } catch (err) {
+                        runIncomplete = true;
+                        d.output = '';
+                        d.translated = false;
                         if (err.name === 'AbortError') {
                             batchCancelRequested = true;
                             d.status = 'error';
@@ -4274,13 +4280,18 @@
                     renderDocList();
                 }
 
+                if (batchCancelRequested || queue.some(d => d.status !== 'done')) runIncomplete = true;
                 if (queue.some(d => d.status === 'done')) markServerReached();
+                // A streamed preview can contain unfinished fragments; never expose it as a completed download.
+                downloadBtn.disabled = runIncomplete;
+                downloadBtn.title = runIncomplete ? 'Incomplete translation: fix errors and translate again before downloading' : '';
                 lastOutput = outputText.value;
                 if (streamStarted && outputText.value.trim()) {
                     newTranslationBtn.classList.add('visible');
                     if (outputPreviewOn) renderPreviewPane(outputPreview, outputText.value);
                     if (readerOpen && readerPane === 'output') renderReader();
-                    finishProgress(batchCancelRequested ? 'Stopped' : 'Done');
+                    finishProgress(runIncomplete ? (batchCancelRequested ? 'Stopped · incomplete' : 'Incomplete · check errors') : 'Done');
+                    if (runIncomplete) showError('Translation incomplete. The preview may contain partial text; download is disabled until a successful run.');
                 } else {
                     hideProgress();
                 }
@@ -5791,7 +5802,7 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
         const downloadBtn = document.getElementById('downloadBtn');
         downloadBtn.addEventListener('click', () => {
             const text = outputText.value;
-            if (!text || !text.trim()) return;
+            if (downloadBtn.disabled || !text || !text.trim()) return;
 
             const tgt = targetLang.value.toLowerCase().replace(/[^a-z]/g, '-');
             const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
