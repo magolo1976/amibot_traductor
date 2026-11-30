@@ -3448,7 +3448,7 @@
                 connStatus[p.id] = 'ok';
                 if (!p.model) {
                     // First model on this provider: prefer a translateGemma one
-                    p.model = serverModels.find(m => m.toLowerCase().includes('translategemma')) || serverModels[0] || '';
+                    p.model = serverModels.find(m => /translategemma.*(?:4b|latest)/i.test(m)) || serverModels.find(m => m.toLowerCase().includes('translategemma')) || serverModels[0] || '';
                     if (p.model) saveSettings();
                 }
                 hideProviderError();
@@ -3537,7 +3537,7 @@
                 return;
             }
 
-            const requested = prompt('Model to download from ollama.com:', 'translategemma:27b');
+            const requested = prompt('Model to download from ollama.com:', 'translategemma:4b');
             if (!requested || !requested.trim()) return;
             const modelName = requested.trim();
 
@@ -4543,19 +4543,21 @@
 
         async function translateText(text, onToken, md, doc) {
             const L = docLangPair(doc);   // languages resolved for THIS document
-            let sourceLabel;
-            if (!L.srcName) {
-                sourceLabel = lastDetectedLangName || 'the source language';
+            const model = (activeProvider() || {}).model || '';
+            let prompt;
+            if (/translategemma/i.test(model)) {
+                if (!L.srcName || !L.srcCode) {
+                    throw new Error('TranslateGemma requires a source language. Select it explicitly if automatic detection failed.');
+                }
+                prompt = `You are a professional ${L.srcName} (${L.srcCode}) to ${L.tgtName} (${L.tgtCode}) translator. Your goal is to accurately convey the meaning and nuances of the original ${L.srcName} text while adhering to ${L.tgtName} grammar, vocabulary, and cultural sensitivities.
+Produce only the ${L.tgtName} translation, without any additional explanations or commentary. Please translate the following ${L.srcName} text into ${L.tgtName}:\n\n\n${text}`;
             } else {
-                sourceLabel = `${L.srcName} (${L.srcCode})`;
+                const instruction = L.srcName
+                    ? `Translate the following text from ${L.srcName} (${L.srcCode}) into ${L.tgtName} (${L.tgtCode}):`
+                    : `Translate the following text into ${L.tgtName} (${L.tgtCode}):`;
+                prompt = `${instruction}\n\n${text}`;
+                if (md) prompt = MD_RULE + '\n\n' + prompt;
             }
-
-            // translateGemma's documented translation template - concise prompts work best with this model
-            const instruction = L.srcName
-                ? `Translate the following text from ${sourceLabel} into ${L.tgtName} (${L.tgtCode}):`
-                : `Translate the following text into ${L.tgtName} (${L.tgtCode}):`;
-            let prompt = `${instruction}\n\n${text}`;
-            if (md) prompt = MD_RULE + '\n\n' + prompt;
 
             return chatCompletion([{ role: 'user', content: prompt }], true, onToken);
         }
