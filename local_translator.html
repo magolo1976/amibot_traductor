@@ -4250,6 +4250,27 @@
 
         // Language swap (the global bar and the single-document pane chips share it)
         function doSwap() {
+            const d = docs.length === 1 ? activeDoc() : null;
+            if (d) {
+                const curSrc = d.srcLang
+                    || (sourceLang.value !== 'auto' ? sourceLang.value : lastDetectedLangName);
+                const curTgt = docTargetName(d);
+                if (!LANGUAGE_NAMES.includes(curSrc || '') || !LANGUAGE_NAMES.includes(curTgt || '')) return;
+                sourceLang.value = curTgt;
+                targetLang.value = curSrc;
+                sourceUserPicked = true;
+                targetUserPicked = true;
+                d.srcLang = curTgt;
+                d.srcCode = firstCode(curTgt);
+                d.srcState = 'done';
+                lastDetectedLangName = curTgt;
+                d.tgt = curSrc;
+                d.tgtLocked = false;
+                syncCodeSelects();
+                refreshDetectedSourceGroup();
+                renderDocList();
+                return;
+            }
             if (sourceLang.value === 'auto') {
                 // Resolve auto to the last detected language if we have one
                 if (!LANGUAGE_NAMES.includes(lastDetectedLangName || '')) return; // nothing sensible to swap yet
@@ -4272,6 +4293,36 @@
         const progressStripText = document.getElementById('progressStripText');
         let prog = null;
         let progHideTimer = null;
+        let scrollFollow = true;
+        let scrollSyncing = false;
+
+        function activeSrcBox() {
+            return inputRender ? inputPreview : textInput;
+        }
+
+        function activeOutBox() {
+            return outputPreviewOn ? outputPreview : outputText;
+        }
+
+        function withScrollSync(fn) {
+            scrollSyncing = true;
+            try {
+                fn();
+            } finally {
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => { scrollSyncing = false; });
+                });
+            }
+        }
+
+        function currentTranslatedFraction() {
+            if (!prog) return 1;
+            if (prog.docSrcTotal > 0) {
+                const covered = prog.chunkStart + Math.min(prog.chunkLen, prog.chunkOut);
+                return Math.max(0, Math.min(1, covered / prog.docSrcTotal));
+            }
+            return Math.max(0, Math.min(1, prog.out / prog.estOut));
+        }
 
         function fmtDuration(sec) {
             sec = Math.max(0, Math.round(sec));
@@ -4283,7 +4334,22 @@
 
         function beginProgress(estOutChars, phase) {
             if (progHideTimer) { clearTimeout(progHideTimer); progHideTimer = null; }
-            prog = { t0: performance.now(), out: 0, estOut: Math.max(1, estOutChars), phase, lastPaint: 0 };
+            scrollFollow = true;
+            prog = {
+                t0: performance.now(),
+                out: 0,
+                estOut: Math.max(1, estOutChars),
+                phase,
+                lastPaint: 0,
+                docSrcTotal: 0,
+                chunkStart: 0,
+                chunkLen: 0,
+                chunkOut: 0
+            };
+            withScrollSync(() => {
+                activeSrcBox().scrollTop = 0;
+                activeOutBox().scrollTop = 0;
+            });
             progressStrip.hidden = false;
             progressFillBar.style.width = '0%';
             progressStripText.textContent = phase;
@@ -4300,6 +4366,7 @@
             if (!force && now - prog.lastPaint < 250) return;
             prog.lastPaint = now;
             const elapsed = (now - prog.t0) / 1000;
+            const frac = currentTranslatedFraction();
             // The output is usually close in length to the source, so it doubles as the progress scale
             const pct = Math.min(99, Math.round((prog.out / prog.estOut) * 100));
             progressFillBar.style.width = pct + '%';
@@ -4310,16 +4377,22 @@
             }
             progressStripText.textContent = txt;
 
-            // Autoscroll: the original box follows the overall progress (rendered view too)...
-            const srcBox = inputRender ? inputPreview : textInput;
-            const maxSrc = srcBox.scrollHeight - srcBox.clientHeight;
-            if (maxSrc > 0) srcBox.scrollTop = maxSrc * (pct / 100);
-            // ...and the translation box follows the stream, unless the user scrolled up
-            if (outputText.scrollHeight - outputText.scrollTop - outputText.clientHeight < 60) {
-                outputText.scrollTop = outputText.scrollHeight;
+            if (outputPreviewOn) {
+                withScrollSync(() => renderPreviewPane(outputPreview, outputText.value));
+            }
+            if (scrollFollow) {
+                const srcBox = activeSrcBox();
+                const outBox = activeOutBox();
+                withScrollSync(() => {
+                    const maxSrc = srcBox.scrollHeight - srcBox.clientHeight;
+                    if (maxSrc > 0) {
+                        const targetSrcTop = Math.max(0, Math.min(maxSrc, srcBox.scrollHeight * frac - srcBox.clientHeight));
+                        srcBox.scrollTop = targetSrcTop;
+                    }
+                    outBox.scrollTop = outBox.scrollHeight;
+                });
             }
             if (statsOpen) statsPaintLive();
-            if (outputPreviewOn) renderPreviewPane(outputPreview, outputText.value);
             if (readerOpen && readerPane === 'output') renderReader();
         }
 
@@ -4385,6 +4458,7 @@
                 outputText.value += token;
                 if (prog) {
                     prog.out += token.length;
+                    prog.chunkOut += token.length;
                     progPaint(false);
                 }
             };
@@ -4407,9 +4481,12 @@
                     let result = '';
                     try {
                         if (d.imageBase64) {
+                            if (prog) { prog.docSrcTotal = 1; prog.chunkStart = 0; prog.chunkLen = 1; prog.chunkOut = 0.5; }
                             result = await translateWithVision(d.imageBase64, appendToken, d);
                         } else if (d.pdfPages) {
+                            if (prog) { prog.docSrcTotal = d.pdfPages.length; prog.chunkStart = 0; prog.chunkLen = 1; prog.chunkOut = 0; }
                             for (let i = 0; i < d.pdfPages.length; i++) {
+                                if (prog) { prog.chunkStart = i; prog.chunkLen = 1; prog.chunkOut = 0.5; }
                                 translateBtn.innerHTML = `<span class="loading-spinner"></span>${d.name} - page ${i + 1}/${d.pdfPages.length}...`;
                                 setProgPhase(queue.length > 1 ? phase : `Page ${i + 1}/${d.pdfPages.length}`);
                                 if (i > 0) appendToken('\n\n');
@@ -4431,13 +4508,17 @@
                             }
                             const md = !!d.md;
                             const chunks = chunkText(text, 3000, md);
+                            if (prog) { prog.docSrcTotal = text.length; prog.chunkStart = 0; prog.chunkLen = 0; prog.chunkOut = 0; }
+                            let chunkOffset = 0;
                             for (let i = 0; i < chunks.length; i++) {
+                                if (prog) { prog.chunkStart = chunkOffset; prog.chunkLen = chunks[i].length; prog.chunkOut = 0; }
                                 translateBtn.innerHTML = chunks.length > 1
                                     ? `<span class="loading-spinner"></span>Part ${i + 1}/${chunks.length}...`
                                     : '<span class="loading-spinner"></span>Translating...';
                                 setProgPhase(chunks.length > 1 ? `${phase} · Part ${i + 1}/${chunks.length}` : phase);
                                 if (i > 0) appendToken('\n\n');
                                 result += (i > 0 ? '\n\n' : '') + await translateText(chunks[i], appendToken, md, d);
+                                chunkOffset += chunks[i].length;
                             }
                         }
                         if (batchCancelRequested || currentAbort.signal.aborted) throw new DOMException('Translation cancelled', 'AbortError');
@@ -5191,6 +5272,7 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
         }
 
         function docOf(cfg) {
+            if (cfg.scope === 'pane') return activeDoc();
             return docs.find(d => d.id === cfg.docId) || null;
         }
 
@@ -6112,9 +6194,38 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
             const follow = el.hidden || paneNearBottom(el);
             const ratio = paneScrollRatio(el);
             el.innerHTML = paneHtml(text);
-            if (follow) el.scrollTop = el.scrollHeight;
-            else paneRestoreScroll(el, ratio);
+            withScrollSync(() => {
+                if (follow) el.scrollTop = el.scrollHeight;
+                else paneRestoreScroll(el, ratio);
+            });
         }
+
+        function syncScrollFrom(sourceSide) {
+            if (scrollSyncing) return;
+            if (!outputText.value.trim()) return;
+            const srcBox = activeSrcBox();
+            const outBox = activeOutBox();
+            const frac = currentTranslatedFraction();
+            const srcSpanMax = Math.max(0, srcBox.scrollHeight * frac - srcBox.clientHeight);
+            const outMax = Math.max(0, outBox.scrollHeight - outBox.clientHeight);
+
+            if (sourceSide === 'out') {
+                if (prog) scrollFollow = paneNearBottom(outBox);
+                const ratio = outMax > 0 ? Math.max(0, Math.min(1, outBox.scrollTop / outMax)) : 0;
+                withScrollSync(() => { srcBox.scrollTop = ratio * srcSpanMax; });
+            } else {
+                if (prog) {
+                    scrollFollow = (srcSpanMax - srcBox.scrollTop <= 60 && srcBox.scrollTop <= srcSpanMax + 60);
+                }
+                const ratio = srcSpanMax > 0 ? Math.max(0, Math.min(1, srcBox.scrollTop / srcSpanMax)) : 0;
+                withScrollSync(() => { outBox.scrollTop = ratio * outMax; });
+            }
+        }
+
+        textInput.addEventListener('scroll', () => syncScrollFrom('src'), { passive: true });
+        inputPreview.addEventListener('scroll', () => syncScrollFrom('src'), { passive: true });
+        outputText.addEventListener('scroll', () => syncScrollFrom('out'), { passive: true });
+        outputPreview.addEventListener('scroll', () => syncScrollFrom('out'), { passive: true });
 
         function refreshInputPreview() {
             if (inputRender) {
