@@ -55,7 +55,7 @@ test('TranslateGemma keeps multilingual Unicode text in the prompt', async () =>
   assert.ok(prompt.endsWith(source));
 });
 test('TranslateGemma Markdown preserves fenced-code source in the prompt', async () => {
-  const source = ['# Encabezado', '', '```js', 'const x = 1;', '```'].join('\\n');
+  const source = ['# Encabezado', '', '```js', 'const x = 1;', '```'].join('\n');
   const prompt = await capture({ model: 'TranslateGemma-4B', markdown: true, text: source });
   assert.ok(prompt.endsWith(source));
   assert.match(prompt, /fenced code blocks/);
