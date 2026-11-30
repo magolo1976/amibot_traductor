@@ -4541,9 +4541,10 @@
         // translateGemma follows Markdown structure well when told to preserve it explicitly
         const MD_RULE = 'The text below uses Markdown formatting. Preserve ALL Markdown syntax exactly as-is: headings (#), lists, tables (| rows |), fenced code blocks (```), emphasis (* and **), links and separators (---). Translate only the human-readable text. Never add or remove formatting.';
 
-        async function translateText(text, onToken, md, doc) {
-            const L = docLangPair(doc);   // languages resolved for THIS document
-            const model = (activeProvider() || {}).model || '';
+        async function translateRequest({ text, languages: L, model, markdown: md = false }, complete, onToken) {
+            if (typeof text !== 'string' || !L || !L.tgtName || !L.tgtCode || typeof complete !== 'function') {
+                throw new Error('Invalid translation request');
+            }
             let prompt;
             if (/translategemma/i.test(model)) {
                 if (!L.srcName || !L.srcCode) {
@@ -4559,7 +4560,17 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
                 if (md) prompt = MD_RULE + '\n\n' + prompt;
             }
 
-            return chatCompletion([{ role: 'user', content: prompt }], true, onToken);
+            return complete([{ role: 'user', content: prompt }], true, onToken);
+        }
+
+        // UI adapter: the translation core receives explicit inputs and an injected transport.
+        async function translateText(text, onToken, md, doc) {
+            return translateRequest({
+                text,
+                languages: docLangPair(doc),
+                model: (activeProvider() || {}).model || '',
+                markdown: md
+            }, chatCompletion, onToken);
         }
 
         async function translateWithVision(imageBase64, onToken, doc) {
