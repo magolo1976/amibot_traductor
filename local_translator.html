@@ -2265,6 +2265,7 @@
         .voice-controls { display:flex; align-items:center; gap:9px; flex-wrap:wrap; padding:9px 0; font-size:.82em; color:var(--ink-soft); }
         .voice-controls button { border:1px solid var(--line); border-radius:8px; padding:7px 11px; background:var(--card); color:var(--ink); cursor:pointer; }
         .voice-controls button[aria-pressed="true"] { background:var(--slate-tint); border-color:var(--accent); }
+.model-wait-spinner{display:none;width:12px;height:12px;border:2px solid rgba(202,145,16,.22);border-top-color:#e4ad27;border-radius:50%;animation:modelWaitSpin .8s linear infinite;flex-shrink:0}@keyframes modelWaitSpin{to{transform:rotate(360deg)}}
     </style>
 </head>
 <body>
@@ -2409,7 +2410,7 @@
             </div>
             <div class="actions">
                 <div class="status">
-                    <span class="status-dot" id="statusDot"></span>
+                    <span class="status-dot" id="statusDot"></span><span class="model-wait-spinner" id="modelWaitSpinner" aria-hidden="true"></span>
                     <span id="statusText">Server not checked yet</span>
                     <button class="conn-details-btn" id="connDetailsBtn" title="Open Settings / Providers to see connection details">Details &#9656;</button>
                 </div>
@@ -6425,8 +6426,48 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
         showView(currentView);
         renderHistory();
         paintActiveStatus();
-        document.getElementById("retryLocalServerBtn").addEventListener("click", checkConnection);
-        checkConnection();
+        let localReady = false;
+        let localPollBusy = false;
+        const waitSpinner = document.getElementById("modelWaitSpinner");
+        function showLocalLoading(message, ready = false) {
+            waitSpinner.style.display = ready ? "none" : "inline-block";
+            if (!ready) {
+                statusDot.className = "status-dot loading";
+                statusText.textContent = message;
+                translateBtn.disabled = true;
+            } else {
+                statusDot.className = "status-dot connected";
+                statusText.textContent = "TranslateGemma listo";
+            }
+        }
+        async function pollLocalModel() {
+            if (localPollBusy || localReady) return;
+            localPollBusy = true;
+            try {
+                const response = await fetch("http://127.0.0.1:8080/health", { signal: AbortSignal.timeout(2000) });
+                if (!response.ok) {
+                    showLocalLoading(response.status === 503 ? "Cargando modelo..." : "Esperando modelo...");
+                    return;
+                }
+                await checkConnection();
+                const p = activeProvider();
+                if (p && p.model && connStatus[p.id] === "ok") {
+                    localReady = true;
+                    showLocalLoading("", true);
+                    checkModelStatus();
+                } else {
+                    showLocalLoading("Preparando TranslateGemma...");
+                }
+            } catch (_) {
+                showLocalLoading("Esperando servidor local...");
+            } finally {
+                localPollBusy = false;
+            }
+        }
+        document.getElementById("retryLocalServerBtn").addEventListener("click", () => { localReady = false; pollLocalModel(); });
+        showLocalLoading("Esperando servidor local...");
+        pollLocalModel();
+        setInterval(pollLocalModel, 2000);
     </script>
 </body>
 </html>
