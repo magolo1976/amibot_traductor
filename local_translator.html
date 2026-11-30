@@ -2846,10 +2846,20 @@
         let voiceRecognition = null;
         let voiceListening = false;
         let voiceTranscriptBase = '';
-        function voiceLocale(code) {
-            if (!code || code === 'auto') return navigator.language || 'es-ES';
-            const aliases = { zh:'zh-CN', 'zh-cn':'zh-CN', 'zh-tw':'zh-TW', en:'en-US', es:'es-ES', pt:'pt-PT' };
-            return aliases[String(code).toLowerCase()] || String(code);
+        function voiceLocale(codeOrName) {
+            if (!codeOrName || codeOrName === 'auto') return navigator.language || 'es-ES';
+            let raw = String(codeOrName).trim();
+            if (LANG_MAP[raw]?.length) raw = LANG_MAP[raw][0];
+            const lower = raw.toLowerCase().replace(/_/g, '-');
+            if (lower === 'zh-hant' || lower === 'zh-tw') return 'zh-TW';
+            if (lower === 'zh-hk' || lower === 'zh-hans-hk' || lower === 'zh-hant-hk') return 'zh-HK';
+            if (lower === 'zh' || lower === 'zh-hans' || lower === 'zh-cn') return 'zh-CN';
+            const parts = lower.split('-');
+            const base = parts[0];
+            const region = parts.slice(1).find(p => /^[a-z]{2}$/.test(p));
+            if (region) return `${base}-${region.toUpperCase()}`;
+            const rep = LANG_FLAG[base];
+            return rep ? `${base}-${rep.toUpperCase()}` : base;
         }
         function setListening(active, message) {
             voiceListening = active;
@@ -2868,7 +2878,8 @@
             voiceTranscriptBase = input.value.trimEnd();
             try {
                 voiceRecognition = new browserRecognition();
-                voiceRecognition.lang = voiceLocale(document.getElementById('sourceLang').value);
+                const pair = docLangPair(activeDoc());
+                voiceRecognition.lang = voiceLocale(pair.srcCode || document.getElementById('sourceLang').value);
                 voiceRecognition.continuous = true;
                 voiceRecognition.interimResults = true;
                 voiceRecognition.onresult = event => {
@@ -2888,20 +2899,72 @@
             } catch (err) { setListening(false, 'Could not start microphone: ' + err.message); }
         });
         const browserSpeech = window.speechSynthesis;
+        let cachedVoices = browserSpeech ? browserSpeech.getVoices() : [];
+        let speechRunId = 0;
+        if (browserSpeech) {
+            const refreshVoices = () => { cachedVoices = browserSpeech.getVoices(); };
+            refreshVoices();
+            browserSpeech.addEventListener?.('voiceschanged', refreshVoices);
+        }
+        function pickVoiceForLocale(locale) {
+            const voices = (browserSpeech && browserSpeech.getVoices().length) ? browserSpeech.getVoices() : cachedVoices;
+            if (!voices || !voices.length) return null;
+            const target = String(locale || '').toLowerCase().replace(/_/g, '-');
+            const targetBase = target.split('-')[0];
+            let best = null;
+            let bestScore = 0;
+            for (const v of voices) {
+                const vLang = String(v.lang || '').toLowerCase().replace(/_/g, '-');
+                const vBase = vLang.split('-')[0];
+                let score = 0;
+                if (vLang === target) score = 100;
+                else if (vBase === targetBase) score = 50;
+                else continue;
+                if (/natural|online|neural|google/i.test(v.name || '')) score += 20;
+                else if (/microsoft/i.test(v.name || '')) score += 10;
+                if (v.default) score += 2;
+                if (score > bestScore) { best = v; bestScore = score; }
+            }
+            return best;
+        }
         document.getElementById('voiceSpeakBtn').addEventListener('click', () => {
             const text = document.getElementById('outputText').value.trim();
             const status = document.getElementById('voiceSpeakStatus');
             if (!text) { status.textContent = 'No translated text to read'; return; }
             if (!browserSpeech || !window.SpeechSynthesisUtterance) { status.textContent = 'Speech playback unavailable'; return; }
+            const runId = ++speechRunId;
             browserSpeech.cancel();
-            const utterance = new SpeechSynthesisUtterance(text);
-            utterance.lang = voiceLocale(document.getElementById('targetLang').value);
-            utterance.onstart = () => status.textContent = 'Reading…';
-            utterance.onend = () => status.textContent = 'Finished';
-            utterance.onerror = () => status.textContent = 'Playback failed';
-            browserSpeech.speak(utterance);
+            const pair = docLangPair(activeDoc());
+            const locale = voiceLocale(pair.tgtCode || document.getElementById('targetLang').value);
+            const voices = browserSpeech.getVoices().length ? browserSpeech.getVoices() : cachedVoices;
+            const voice = pickVoiceForLocale(locale);
+            const chunks = chunkText(text, 260);
+            let idx = 0;
+            const speakNext = () => {
+                if (runId !== speechRunId || idx >= chunks.length) {
+                    if (runId === speechRunId) status.textContent = 'Finished';
+                    return;
+                }
+                const utterance = new SpeechSynthesisUtterance(chunks[idx++]);
+                utterance.lang = locale;
+                if (voice) utterance.voice = voice;
+                utterance.onstart = () => {
+                    if (runId !== speechRunId) return;
+                    if (voice) status.textContent = `Reading (${voice.name})…`;
+                    else if (voices.length > 0) status.textContent = `No ${pair.tgtName} voice installed (${locale})`;
+                    else status.textContent = `Reading (${locale})…`;
+                };
+                utterance.onend = () => { if (runId === speechRunId) speakNext(); };
+                utterance.onerror = () => { if (runId === speechRunId) status.textContent = 'Playback failed'; };
+                browserSpeech.speak(utterance);
+            };
+            if (voices.length > 0 && !voice) {
+                status.textContent = `No ${pair.tgtName} voice installed (${locale})`;
+            }
+            speakNext();
         });
         document.getElementById('voiceStopBtn').addEventListener('click', () => {
+            speechRunId++;
             browserSpeech?.cancel();
             document.getElementById('voiceSpeakStatus').textContent = 'Stopped';
         });
