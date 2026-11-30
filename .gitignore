@@ -10,3 +10,6 @@ engine/*/build/
 tests/
 verificar-llama.ps1
 .github/workflows/translation-tests.yml
+
+# Legacy files
+legacy/
