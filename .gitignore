@@ -5,3 +5,8 @@ modelos/**/*.safetensors
 llama.cpp/
 engine/*/build/
 *.log
+
+# Tests and local verification
+tests/
+verificar-llama.ps1
+.github/workflows/translation-tests.yml
