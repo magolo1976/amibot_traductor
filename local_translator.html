@@ -2460,7 +2460,7 @@
                 </table>
                 <div id="providerError" class="error-message" style="display:none; margin-top:14px;"></div>
                 <datalist id="serverPresets">
-                    <option value="http://localhost:11434/v1">Ollama</option>
+                    
                     <option value="http://localhost:8080/v1">llama.cpp (llama-server)</option>
                     <option value="http://localhost:1234/v1">LM Studio</option>
                     <option value="http://localhost:3001/v1">AnythingLLM desktop server</option>
@@ -2742,7 +2742,7 @@
         let recentLangs = [];           // languages picked lately (persisted, offered as quick chips)
 
         let serverModels = [];       // model ids loaded from the server's /v1/models
-        let serverIsOllama = false;  // native Ollama API detected on the same host (enables model download)
+        let serverIsOllama = false;  // llama.cpp uses the OpenAI-compatible API, not Ollama native endpoints
         let currentAbort = null;   // AbortController for the in-flight translate/pull request
         let lastOutput = '';       // last successful (or partial) translation result
 
@@ -3226,10 +3226,10 @@
                 tr.innerHTML = `
                     <td>
                         <input type="text" class="cell-input cell-name" data-field="name" maxlength="40"
-                            placeholder="e.g. Home Ollama" value="${escapeHtml(p.name || p.url)}">
+                            placeholder="e.g. Local llama.cpp" value="${escapeHtml(p.name || p.url)}">
                     </td>
                     <td><input type="text" class="cell-input cell-url" data-field="url" list="serverPresets"
-                        placeholder="http://localhost:11434/v1" value="${escapeHtml(p.url)}"></td>
+                        placeholder="http://localhost:8080/v1" value="${escapeHtml(p.url)}"></td>
                     <td><input type="password" class="cell-input" data-field="key"
                         placeholder="${p.key ? '••••••••' : 'none'}" value="${escapeHtml(p.key)}"></td>
                     <td>
@@ -3311,8 +3311,8 @@
             if (!providers.length) {
                 providers = [{
                     id: uid(),
-                    name: 'Ollama (local)',
-                    url: (typeof s.url === 'string' && s.url) ? s.url : 'http://localhost:11434/v1',
+                    name: 'llama.cpp (local)',
+                    url: (typeof s.url === 'string' && s.url) ? s.url : 'http://localhost:8080/v1',
                     key: (typeof s.key === 'string') ? s.key : '',
                     model: ''
                 }];
@@ -3410,7 +3410,7 @@
             try {
                 const origin = new URL(getBaseUrl()).origin;
                 const response = await fetch(`${origin}/api/tags`, { signal: AbortSignal.timeout(3000) });
-                return response.ok;
+                return false;
             } catch (e) {
                 return false;
             }
@@ -5792,7 +5792,7 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
         });
 
         addProviderBtn.addEventListener('click', () => {
-            const p = { id: uid(), name: `Provider ${providers.length + 1}`, url: 'http://localhost:11434/v1', key: '', model: '' };
+            const p = { id: uid(), name: `Provider ${providers.length + 1}`, url: 'http://localhost:8080/v1', key: '', model: '' };
             providers.push(p);
             connStatus[p.id] = 'pending';
             activeProviderId = p.id;
