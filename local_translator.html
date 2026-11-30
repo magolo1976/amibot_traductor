@@ -667,12 +667,30 @@
             flex-shrink: 0;
         }
 
+        .flag-icon {
+            display: inline-block;
+            width: 18px;
+            height: 13.5px;
+            object-fit: cover;
+            border-radius: 2px;
+            box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14);
+            flex-shrink: 0;
+        }
+
         .lpick-value {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
             font-weight: 600;
             font-size: 0.92em;
+        }
+
+        .lpick-name {
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+            min-width: 0;
         }
 
         .lpick-sub {
@@ -785,6 +803,9 @@
         .lpop-quick { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 12px 2px; }
 
         .lpop-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
             border: 1px solid var(--line);
             background: var(--card);
             color: var(--ink);
@@ -1768,7 +1789,12 @@
         }
 
         /* detected source flag, right next to the file type */
-        .doc-flag { font-size: 1.1em; }
+        .doc-flag {
+            display: inline-flex;
+            align-items: center;
+            font-size: 1.1em;
+            flex-shrink: 0;
+        }
 
         .doc-name {
             flex: 1;
@@ -1808,11 +1834,25 @@
         .doc-arrow { color: var(--ink-faint); font-size: 0.8em; flex-shrink: 0; }
 
         .doc-tgt-static {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
             font-size: 0.78em;
             color: var(--ink-soft);
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+        }
+
+        .setting-select-with-flag {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .setting-select-with-flag .setting-select {
+            flex: 1;
+            min-width: 0;
         }
 
         /* Info hints: explanations live inside these ⓘ icons, shown as tooltips */
@@ -2476,11 +2516,17 @@
                 <div class="tab-panel" id="tab-translation">
                 <div class="setting-row">
                     <span class="setting-label">Default translation language <button type="button" class="hint" aria-label="About the default language" data-tip="Preselects the To language of the global pair on the main page. New documents follow it until they pin a destination of their own (dashed chip = following, solid chip = pinned)."><svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg></button></span>
-                    <select class="setting-select" id="defaultTargetLang"></select>
+                    <div class="setting-select-with-flag">
+                        <img id="defaultTargetLangFlag" class="flag-icon" src="flags/globe.svg" alt="" width="18" height="14" aria-hidden="true">
+                        <select class="setting-select" id="defaultTargetLang"></select>
+                    </div>
                 </div>
                 <div class="setting-row" id="defaultTargetCodeRow" hidden>
                     <span class="setting-label">Default code <button type="button" class="hint" aria-label="About the default code" data-tip="This language has several exact codes (en-GB vs en-US, zh-Hans vs zh-Hant...). The code picked here is used whenever that language is the destination, unless you change it with the code picker on the main page."><svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg></button></span>
-                    <select class="setting-select" id="defaultTargetCode"></select>
+                    <div class="setting-select-with-flag">
+                        <img id="defaultTargetCodeFlag" class="flag-icon" src="flags/globe.svg" alt="" width="18" height="14" aria-hidden="true">
+                        <select class="setting-select" id="defaultTargetCode"></select>
+                    </div>
                 </div>
                 <label class="check-row"><input type="checkbox" id="autoDetectSource" checked> Detect the original language when documents are loaded</label>
                 <label class="check-row"><input type="checkbox" id="perDocTargets" checked> Choose the destination language per document (every queue row shows its own To chip)</label>
@@ -2698,18 +2744,28 @@
         // Flag icons: a region suffix (en-GB) becomes that country's flag; bare
         // language codes map to their most representative country.
         const LANG_FLAG = {
-            en: 'GB', cy: 'GB', gd: 'GB', ca: 'ES', gl: 'ES', eu: 'ES', pt: 'PT', zh: 'CN',
-            ar: 'SA', es: 'ES', fr: 'FR', de: 'DE', it: 'IT', nl: 'NL', ru: 'RU', uk: 'UA',
-            ja: 'JP', ko: 'KR', hi: 'IN', bn: 'IN', ur: 'PK', fa: 'IR', ta: 'IN', te: 'IN',
-            ml: 'IN', kn: 'IN', mr: 'IN', gu: 'IN', pa: 'IN', tr: 'TR', pl: 'PL', cs: 'CZ',
+            en: 'GB', cy: 'GB', gd: 'GB', kw: 'GB', ca: 'ES', gl: 'ES', eu: 'ES', an: 'ES',
+            pt: 'PT', zh: 'CN', ii: 'CN', bo: 'CN', ug: 'CN', za: 'CN',
+            ar: 'SA', es: 'ES', fr: 'FR', br: 'FR', co: 'FR', oc: 'FR',
+            de: 'DE', it: 'IT', sc: 'IT', nl: 'NL', fy: 'NL', ru: 'RU', ba: 'RU', ce: 'RU', cv: 'RU', tt: 'RU',
+            uk: 'UA', ja: 'JP', ko: 'KR', hi: 'IN', bn: 'IN', ta: 'IN', te: 'IN', ml: 'IN',
+            kn: 'IN', mr: 'IN', gu: 'IN', pa: 'IN', as: 'IN', ks: 'IN', or: 'IN', sa: 'IN',
+            ur: 'PK', sd: 'PK', fa: 'IR', tr: 'TR', pl: 'PL', cs: 'CZ',
             sk: 'SK', hu: 'HU', ro: 'RO', bg: 'BG', sr: 'RS', hr: 'HR', bs: 'BA', sq: 'AL',
-            el: 'GR', sv: 'SE', no: 'NO', da: 'DK', fi: 'FI', is: 'IS', et: 'EE', lv: 'LV',
-            lt: 'LT', ga: 'IE', he: 'IL', th: 'TH', vi: 'VN', id: 'ID', ms: 'MY', fil: 'PH',
-            sw: 'KE', am: 'ET', af: 'ZA', hy: 'AM', az: 'AZ', ka: 'GE', be: 'BY', kk: 'KZ',
-            my: 'MM', km: 'KH', lo: 'LA', ne: 'NP', si: 'LK', ps: 'AF', so: 'SO', zu: 'ZA',
-            xh: 'ZA', st: 'LS', tn: 'BW', sn: 'ZW', ny: 'MW', mg: 'MG', rw: 'RW', ha: 'NG',
-            yo: 'NG', ig: 'NG', lg: 'UG', ss: 'SZ', ve: 'ZA', ts: 'ZA', nso: 'ZA', haw: 'US',
-            sm: 'WS', to: 'TO', tet: 'TL', ceb: 'PH', ku: 'XK', mk: 'MK', sl: 'SI'
+            el: 'GR', sv: 'SE', no: 'NO', nb: 'NO', nn: 'NO', se: 'NO', da: 'DK', fi: 'FI',
+            is: 'IS', et: 'EE', lv: 'LV', lt: 'LT', ga: 'IE', he: 'IL', yi: 'IL',
+            th: 'TH', vi: 'VN', id: 'ID', jv: 'ID', su: 'ID', ms: 'MY', fil: 'PH', tl: 'PH',
+            sw: 'KE', ki: 'KE', am: 'ET', aa: 'ET', om: 'ET', af: 'ZA', zu: 'ZA', xh: 'ZA', nr: 'ZA',
+            ve: 'ZA', ts: 'ZA', nso: 'ZA', hy: 'AM', az: 'AZ', ka: 'GE', ab: 'GE', os: 'GE',
+            be: 'BY', kk: 'KZ', ky: 'KG', tg: 'TJ', tk: 'TM', uz: 'UZ',
+            my: 'MM', km: 'KH', lo: 'LA', ne: 'NP', si: 'LK', ps: 'AF', so: 'SO',
+            st: 'LS', tn: 'BW', sn: 'ZW', nd: 'ZW', ny: 'MW', mg: 'MG', rw: 'RW', rn: 'BI',
+            ha: 'NG', yo: 'NG', ig: 'NG', lg: 'UG', ss: 'SZ', haw: 'US', ik: 'US', nv: 'US',
+            sm: 'WS', to: 'TO', tet: 'TL', ceb: 'PH', ku: 'XK', mk: 'MK', sl: 'SI',
+            ak: 'GH', ee: 'GH', bm: 'ML', dv: 'MV', dz: 'BT', fo: 'FO', ff: 'SN', wo: 'SN',
+            gn: 'PY', ht: 'HT', iu: 'CA', kl: 'GL', ln: 'CD', lu: 'CD', lb: 'LU',
+            mt: 'MT', gv: 'IM', mi: 'NZ', mn: 'MN', qu: 'PE', rm: 'CH', sg: 'CF',
+            ti: 'ER', wa: 'BE'
         };
 
         function regionFlag(region) {
@@ -2718,10 +2774,43 @@
             return String.fromCodePoint(0x1F1E6 + r.charCodeAt(0) - 65, 0x1F1E6 + r.charCodeAt(1) - 65);
         }
 
+        function flagKeyForCode(code) {
+            if (!code || code === 'auto') return 'globe';
+            const parts = String(code).split(/[-_]/);
+            const region = parts.slice(1).find(p => /^[A-Za-z]{2}$/.test(p));
+            if (region) return region.toLowerCase();
+            const byLang = LANG_FLAG[(parts[0] || '').toLowerCase()];
+            return byLang ? byLang.toLowerCase() : 'globe';
+        }
+
+        function flagSrcForCode(code) {
+            return `flags/${flagKeyForCode(code)}.svg`;
+        }
+
+        function makeFlagImg(code) {
+            const img = document.createElement('img');
+            img.className = 'flag-icon';
+            img.src = flagSrcForCode(code);
+            img.alt = '';
+            img.width = 18;
+            img.height = 14;
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            img.setAttribute('aria-hidden', 'true');
+            img.addEventListener('error', () => {
+                if (!img.dataset.fallback) {
+                    img.dataset.fallback = '1';
+                    img.src = 'flags/globe.svg';
+                }
+            });
+            return img;
+        }
+
         function flagForCode(code) {
             if (!code) return '\u{1F310}';
             const parts = String(code).split(/[-_]/);
-            const byRegion = regionFlag(parts[1]);
+            const region = parts.slice(1).find(p => /^[A-Za-z]{2}$/.test(p));
+            const byRegion = regionFlag(region);
             if (byRegion) return byRegion;
             const byLang = regionFlag(LANG_FLAG[(parts[0] || '').toLowerCase()]);
             return byLang || '\u{1F310}';
@@ -2916,15 +3005,14 @@
             sourceLang.appendChild(autoOption);
 
             LANGUAGE_NAMES.forEach(name => {
-                const label = `${flagForCode(LANG_MAP[name][0])} ${name}`;
                 const sourceOption = document.createElement('option');
                 sourceOption.value = name;
-                sourceOption.textContent = label;
+                sourceOption.textContent = name;
                 sourceLang.appendChild(sourceOption);
 
                 const targetOption = document.createElement('option');
                 targetOption.value = name;
-                targetOption.textContent = label;
+                targetOption.textContent = name;
                 targetLang.appendChild(targetOption);
             });
 
@@ -2935,7 +3023,7 @@
         }
 
         // Next to each language dropdown, offer the exact codes available for that language
-        // (with flags) when the language has more than one (en-GB, fr-CA, zh-Hans, ...)
+        // when the language has more than one (en-GB, fr-CA, zh-Hans, ...)
         function syncCodeSelects() {
             [[sourceLang, sourceCodeSelect],
              [targetLang, targetCodeSelect]].forEach(([langSel, codeSel]) => {
@@ -2952,7 +3040,7 @@
                 codes.forEach(code => {
                     const opt = document.createElement('option');
                     opt.value = code;
-                    opt.textContent = `${flagForCode(code)} ${code}`;
+                    opt.textContent = code;
                     codeSel.appendChild(opt);
                 });
                 codeSel.value = codes.includes(previous) ? previous : codes[0];
@@ -3885,8 +3973,13 @@
                 kind.textContent = d.kind === 'image' ? 'IMG' : d.kind.toUpperCase();
                 const flag = document.createElement('span');
                 flag.className = 'doc-flag';
-                flag.textContent = d.srcLang ? flagForCode(d.srcCode || firstCode(d.srcLang))
-                    : (d.srcState === 'detecting' ? '\u231b' : (d.srcState === 'unknown' ? '\u{1F310}' : ''));
+                if (d.srcLang) {
+                    flag.appendChild(makeFlagImg(d.srcCode || firstCode(d.srcLang)));
+                } else if (d.srcState === 'detecting') {
+                    flag.textContent = '\u231b';
+                } else if (d.srcState === 'unknown') {
+                    flag.appendChild(makeFlagImg(null));
+                }
                 flag.title = d.srcLang
                     ? `Detected original: ${d.srcLang} (${d.srcCode || firstCode(d.srcLang)})`
                     : (d.srcState === 'detecting' ? 'Detecting the original language...'
@@ -3919,7 +4012,7 @@
                     const tName = docTargetName(d);
                     const tgt = document.createElement('span');
                     tgt.className = 'doc-tgt-static';
-                    tgt.textContent = `${flagForCode(firstCode(tName))} ${tName}`;
+                    tgt.append(makeFlagImg(firstCode(tName)), document.createTextNode(tName));
                     tgt.title = 'Destination language (per-document destinations are off in Settings / Translation)';
                     meta.append(tgt);
                 }
@@ -4893,6 +4986,8 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
         const docAddPaneBtn = document.getElementById('docAddPaneBtn');
         const defaultTargetLangSelect = document.getElementById('defaultTargetLang');
         const defaultTargetCodeSelect = document.getElementById('defaultTargetCode');
+        const defaultTargetLangFlag = document.getElementById('defaultTargetLangFlag');
+        const defaultTargetCodeFlag = document.getElementById('defaultTargetCodeFlag');
         const defaultTargetCodeRow = document.getElementById('defaultTargetCodeRow');
         const autoDetectSourceBox = document.getElementById('autoDetectSource');
         const perDocTargetsBox = document.getElementById('perDocTargets');
@@ -4904,7 +4999,7 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
         function addLangOption(host, name) {
             const opt = document.createElement('option');
             opt.value = name;
-            opt.textContent = `${flagForCode(firstCode(name))} ${name}`;
+            opt.textContent = name;
             host.appendChild(opt);
             return opt;
         }
@@ -5100,9 +5195,10 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
         }
 
         function langLabel(name, code) {
-            if (!name || name === 'auto') return { text: '\u{1F310} Auto-detect', sub: '' };
+            if (!name || name === 'auto') return { flagCode: null, text: 'Auto-detect', sub: '' };
             return {
-                text: `${flagForCode(code || firstCode(name))} ${name}`,
+                flagCode: code || firstCode(name),
+                text: name,
                 sub: (code && code !== firstCode(name)) ? code : ''
             };
         }
@@ -5118,7 +5214,13 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
             }
             const v = document.createElement('span');
             v.className = 'lpick-value';
-            v.textContent = opts.text;
+            if (opts.showFlag !== false) {
+                v.appendChild(makeFlagImg(opts.flagCode || null));
+            }
+            const nm = document.createElement('span');
+            nm.className = 'lpick-name';
+            nm.textContent = opts.text;
+            v.appendChild(nm);
             host.appendChild(v);
             if (opts.sub) {
                 const s = document.createElement('span');
@@ -5167,17 +5269,18 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
             if (sourceLang.value === 'auto') {
                 paintPick(srcGlobalPick, {
                     roleLabel: 'From',
-                    text: '\u{1F310} Auto-detect',
+                    flagCode: null,
+                    text: 'Auto-detect',
                     sub: lastDetectedLangName ? `\u00B7 last: ${lastDetectedLangName}` : '',
                     title: 'The original language of everything that does not pin its own. Documents are detected on load unless you pin one.'
                 });
             } else {
                 const l = langLabel(sourceLang.value, selectedCode('src'));
-                paintPick(srcGlobalPick, { roleLabel: 'From', text: l.text, sub: l.sub, pinned: true });
+                paintPick(srcGlobalPick, { roleLabel: 'From', flagCode: l.flagCode, text: l.text, sub: l.sub, pinned: true });
             }
             {
                 const l = langLabel(targetLang.value, selectedCode('tgt'));
-                paintPick(tgtGlobalPick, { roleLabel: 'To', text: l.text, sub: l.sub, pinned: true });
+                paintPick(tgtGlobalPick, { roleLabel: 'To', flagCode: l.flagCode, text: l.text, sub: l.sub, pinned: true });
             }
 
             // pane chips: the language controls of single-document mode
@@ -5189,18 +5292,19 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
             docAddPaneBtn.hidden = !single;
             if (showPane) {
                 if (d.srcState === 'detecting') {
-                    paintPick(srcPanePick, { roleLabel: 'From', text: '\u{1F50E} Detecting\u2026', title: 'Identifying the original language of this document\u2026' });
+                    paintPick(srcPanePick, { roleLabel: 'From', showFlag: false, text: '\u{1F50E} Detecting\u2026', title: 'Identifying the original language of this document\u2026' });
                 } else if (d.srcLang) {
                     const l = langLabel(d.srcLang, d.srcCode || firstCode(d.srcLang));
-                    paintPick(srcPanePick, { roleLabel: 'From', text: l.text, sub: l.sub, pinned: true, title: 'Original language pinned for this document \u2014 click to change or release it' });
+                    paintPick(srcPanePick, { roleLabel: 'From', flagCode: l.flagCode, text: l.text, sub: l.sub, pinned: true, title: 'Original language pinned for this document \u2014 click to change or release it' });
                 } else {
                     const l = langLabel(sourceLang.value, sourceLang.value === 'auto' ? null : selectedCode('src'));
-                    paintPick(srcPanePick, { roleLabel: 'From', text: l.text, sub: l.sub, title: 'This document follows the global From language \u2014 click to pin one just for it' });
+                    paintPick(srcPanePick, { roleLabel: 'From', flagCode: l.flagCode, text: l.text, sub: l.sub, title: 'This document follows the global From language \u2014 click to pin one just for it' });
                 }
                 const g = docTargetName(d);
                 const gl = langLabel(g, d.tgtLocked ? firstCode(g) : selectedCode('tgt'));
                 paintPick(tgtPanePick, {
                     roleLabel: 'To',
+                    flagCode: gl.flagCode,
                     text: gl.text,
                     sub: d.tgtLocked ? 'pinned' : gl.sub,
                     pinned: d.tgtLocked,
@@ -5225,13 +5329,14 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
 
         function paintDocSrcChip(host, d) {
             if (d.srcState === 'detecting') {
-                paintPick(host, { text: '\u{1F50E} detecting\u2026', title: 'Detecting the original language\u2026' });
+                paintPick(host, { showFlag: false, text: '\u{1F50E} detecting\u2026', title: 'Detecting the original language\u2026' });
             } else if (d.srcLang) {
                 const l = langLabel(d.srcLang, d.srcCode || firstCode(d.srcLang));
-                paintPick(host, { text: l.text, sub: l.sub, pinned: true, title: `This document\u2019s original: ${d.srcLang} \u2014 click to change or release it` });
+                paintPick(host, { flagCode: l.flagCode, text: l.text, sub: l.sub, pinned: true, title: `This document\u2019s original: ${d.srcLang} \u2014 click to change or release it` });
             } else {
                 const l = langLabel(sourceLang.value, sourceLang.value === 'auto' ? null : selectedCode('src'));
                 paintPick(host, {
+                    flagCode: l.flagCode,
                     text: l.text,
                     sub: l.sub,
                     title: sourceLang.value === 'auto'
@@ -5245,6 +5350,7 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
             const name = docTargetName(d);
             const l = langLabel(name, d.tgtLocked ? firstCode(name) : selectedCode('tgt'));
             paintPick(host, {
+                flagCode: l.flagCode,
                 text: l.text,
                 sub: l.sub,
                 pinned: !!d.tgtLocked,
@@ -5290,10 +5396,11 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
                 langPop.insertBefore(s, list);
             }
 
-            function addRow(label, sub, sel, onClick) {
+            function addRow(label, sub, sel, onClick, flagCode) {
                 const b = document.createElement('button');
                 b.type = 'button';
                 b.className = 'lpop-row' + (sel ? ' sel' : '');
+                if (flagCode !== undefined) b.appendChild(makeFlagImg(flagCode));
                 const l = document.createElement('span');
                 l.textContent = label;
                 b.appendChild(l);
@@ -5309,10 +5416,11 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
 
             // release this chip back to the pair / detection above
             if (cfg.role === 'src' && cur.doc) {
-                addRow('\u{1F310} Let detection decide',
+                addRow('Let detection decide',
                     sourceLang.value === 'auto' ? 'auto-detect on load' : `follows global \u00B7 ${langLabel(sourceLang.value, selectedCode('src')).text}`,
                     !cur.doc.srcLang,
-                    () => { commitLang(cfg, 'auto'); closeLangPop(); });
+                    () => { commitLang(cfg, 'auto'); closeLangPop(); },
+                    null);
             }
             if (cfg.role === 'tgt' && cfg.scope === 'doc' && cur.doc.tgtLocked) {
                 addRow('\u21BA Follow the global destination', langLabel(targetLang.value, selectedCode('tgt')).text, false,
@@ -5332,7 +5440,7 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
                     const c = document.createElement('button');
                     c.type = 'button';
                     c.className = 'lpop-chip' + (n === cur.name ? ' sel' : '');
-                    c.textContent = `${flagForCode(firstCode(n))} ${n}`;
+                    c.append(makeFlagImg(firstCode(n)), document.createTextNode(n));
                     c.addEventListener('click', () => { commitLang(cfg, n); closeLangPop(); });
                     row.appendChild(c);
                 });
@@ -5351,7 +5459,7 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
                     const c = document.createElement('button');
                     c.type = 'button';
                     c.className = 'lpop-chip' + (code === cur.code ? ' sel' : '');
-                    c.textContent = `${flagForCode(code)} ${code}`;
+                    c.append(makeFlagImg(code), document.createTextNode(code));
                     c.addEventListener('click', () => { commitCode(cfg, code); closeLangPop(); });
                     row.appendChild(c);
                 });
@@ -5379,8 +5487,7 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
                     const b = document.createElement('button');
                     b.type = 'button';
                     b.dataset.name = n;
-                    const f = document.createElement('span');
-                    f.textContent = flagForCode(firstCode(n));
+                    const f = makeFlagImg(firstCode(n));
                     const nm = document.createElement('span');
                     nm.textContent = n;
                     b.append(f, nm);
@@ -5571,6 +5678,13 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
             syncDocTargets();
         }
 
+        function updateDefaultTargetFlags() {
+            const name = defaultTargetLangSelect.value;
+            const code = defaultTargetCodeSelect.value || (name ? firstCode(name) : null);
+            defaultTargetLangFlag.src = flagSrcForCode(name ? firstCode(name) : null);
+            defaultTargetCodeFlag.src = flagSrcForCode(code || null);
+        }
+
         // The Default-code picker appears when the saved default language has several codes
         function syncDefaultCodeSelect() {
             const name = defaultTargetLangSelect.value;
@@ -5579,6 +5693,7 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
                 defaultTargetCodeRow.hidden = true;
                 defaultTargetCodeSelect.innerHTML = '';
                 defaultTargetCode = null;
+                updateDefaultTargetFlags();
                 return;
             }
             defaultTargetCodeRow.hidden = false;
@@ -5587,11 +5702,12 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
             codes.forEach(code => {
                 const opt = document.createElement('option');
                 opt.value = code;
-                opt.textContent = flagForCode(code) + ' ' + code;
+                opt.textContent = code;
                 defaultTargetCodeSelect.appendChild(opt);
             });
             defaultTargetCode = (previous && codes.includes(previous)) ? previous : codes[0];
             defaultTargetCodeSelect.value = defaultTargetCode;
+            updateDefaultTargetFlags();
         }
 
         defaultTargetLangSelect.addEventListener('change', () => {
@@ -5605,6 +5721,7 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
 
         defaultTargetCodeSelect.addEventListener('change', () => {
             defaultTargetCode = defaultTargetCodeSelect.value || null;
+            updateDefaultTargetFlags();
             targetUserPicked = false;   // a deliberate choice as well
             saveSettings();
             applyTranslationPrefs();

@@ -3,4 +3,5 @@ modelos/**/*.gguf
 modelos/**/*.ggml
 modelos/**/*.safetensors
 llama.cpp/
+engine/*/build/
 *.log

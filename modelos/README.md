@@ -7,7 +7,11 @@ El motor de inferencia es **llama.cpp** (`llama-server`), **no Ollama**. El mode
 ```text
 amibot_traductor/
   local_translator.html
-  iniciar-llama-windows.bat
+  probar-traductor-windows.bat
+  engine/
+    bin/
+      traductor-server.exe
+      llm_comms.dll
   modelos/
     translategemma-4b/
       modelo.gguf
@@ -24,11 +28,10 @@ El archivo `modelo.gguf` se descarga por separado; **no está incluido en GitHub
 
 ## Windows
 
-1. Descarga la versión de llama.cpp adecuada para tu CPU/GPU desde sus releases oficiales.
-2. Extrae los binarios en una carpeta local, por ejemplo `llama.cpp/`, al lado de `modelos/`. Debe existir `llama-server.exe`.
-3. Descarga un GGUF compatible y guárdalo en `modelos/translategemma-4b/modelo.gguf`.
-4. Ejecuta `iniciar-llama-windows.bat` desde la raíz del repositorio. Si los binarios están en otro lugar, configura `LLAMA_SERVER_EXE` con la ruta absoluta.
-5. Comprueba `http://127.0.0.1:8080/v1/models`. El traductor utiliza `http://localhost:8080/v1`.
+1. Verifica que exista `engine\bin\traductor-server.exe` (junto con `llm_comms.dll`).
+2. Coloca un modelo `.gguf` compatible dentro de `modelos/` (por ejemplo `modelos/translategemma-4b-it-Q4_K_M.gguf` o `modelos/translategemma-4b/modelo.gguf`).
+3. Ejecuta `probar-traductor-windows.bat` desde la raíz del repositorio (puedes pasar `--solo-servidor` si no quieres abrir el navegador automáticamente). Si deseas usar otro binario, configura `LLAMA_SERVER_EXE` con la ruta absoluta.
+4. Comprueba `http://127.0.0.1:8080/v1/models`. El traductor utiliza `http://127.0.0.1:8080/v1`.
 
 El script se detiene con un error claro si falta el ejecutable o el modelo. La conexión y la traducción real deben probarse en el equipo destino. Para abrir el HTML desde el navegador, puede ser necesario habilitar CORS en el servidor local; el script usa `--host 127.0.0.1` y `--port 8080`. No expongas el servidor en una IP pública.
 
