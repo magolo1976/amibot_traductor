@@ -48,3 +48,15 @@ test('TranslateGemma rejects missing source language', async () => {
 test('Invalid translation inputs fail before calling transport', async () => {
   await assert.rejects(() => capture({ languages: null }), /Invalid translation request/);
 });
+
+test('TranslateGemma keeps multilingual Unicode text in the prompt', async () => {
+  const source = '¿Qué tal? 日本語 😀';
+  const prompt = await capture({ model: 'TranslateGemma-4B', text: source });
+  assert.ok(prompt.endsWith(source));
+});
+test('TranslateGemma Markdown preserves fenced-code source in the prompt', async () => {
+  const source = '# Encabezado\\n\\n\\`\\`\\`js\\nconst x = 1;\\n\\`\\`\\`';
+  const prompt = await capture({ model: 'TranslateGemma-4B', markdown: true, text: source });
+  assert.ok(prompt.endsWith(source));
+  assert.match(prompt, /fenced code blocks/);
+});
