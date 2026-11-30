@@ -2262,6 +2262,9 @@
                 animation: none;
             }
         }
+        .voice-controls { display:flex; align-items:center; gap:9px; flex-wrap:wrap; padding:9px 0; font-size:.82em; color:var(--ink-soft); }
+        .voice-controls button { border:1px solid var(--line); border-radius:8px; padding:7px 11px; background:var(--card); color:var(--ink); cursor:pointer; }
+        .voice-controls button[aria-pressed="true"] { background:var(--slate-tint); border-color:var(--accent); }
     </style>
 </head>
 <body>
@@ -2363,6 +2366,7 @@
 
                     <div id="textInputContainer" style="display: none;">
                         <textarea id="textInput" class="text-input" placeholder="Type or paste text here to translate..."></textarea>
+                        <div class="voice-controls"><button type="button" id="voiceListenBtn" aria-pressed="false">🎙️ Dictate</button><span id="voiceListenStatus" role="status" aria-live="polite">Microphone off</span></div>
                         <div class="char-count"><span id="charCount">0</span> characters <button type="button" class="hint" aria-label="Keyboard shortcut" data-tip="Keyboard shortcut: Ctrl+Enter (Cmd+Enter on Mac) starts the translation."><svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg></button></div>
                     </div>
                     <div class="md-preview" id="inputPreview" hidden></div>
@@ -2394,6 +2398,7 @@
                         </div>
                     </div>
                     <textarea id="outputText" class="output-text" placeholder="Translation will appear here..." spellcheck="false"></textarea>
+                    <div class="voice-controls"><button type="button" id="voiceSpeakBtn">🔊 Read translation</button><button type="button" id="voiceStopBtn">■ Stop</button><span id="voiceSpeakStatus" role="status" aria-live="polite"></span></div>
                     <div class="md-preview" id="outputPreview" hidden></div>
                 </div>
             </div>
@@ -2738,6 +2743,72 @@
         let serverIsOllama = false;  // native Ollama API detected on the same host (enables model download)
         let currentAbort = null;   // AbortController for the in-flight translate/pull request
         let lastOutput = '';       // last successful (or partial) translation result
+
+        // Browser voice adapter: independent of AmiBot ear/mouth repositories.
+        // SpeechRecognition is not supported in all browsers; it may use an external service.
+        const browserRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let voiceRecognition = null;
+        let voiceListening = false;
+        let voiceTranscriptBase = '';
+        function voiceLocale(code) {
+            if (!code || code === 'auto') return navigator.language || 'es-ES';
+            const aliases = { zh:'zh-CN', 'zh-cn':'zh-CN', 'zh-tw':'zh-TW', en:'en-US', es:'es-ES', pt:'pt-PT' };
+            return aliases[String(code).toLowerCase()] || String(code);
+        }
+        function setListening(active, message) {
+            voiceListening = active;
+            const button = document.getElementById('voiceListenBtn');
+            button.setAttribute('aria-pressed', String(active));
+            button.textContent = active ? '■ Stop dictation' : '🎙️ Dictate';
+            document.getElementById('voiceListenStatus').textContent = message || (active ? 'Listening…' : 'Microphone off');
+        }
+        document.getElementById('voiceListenBtn').addEventListener('click', () => {
+            if (voiceListening) { voiceRecognition?.stop(); return; }
+            if (!browserRecognition) { setListening(false, 'Speech recognition unavailable in this browser'); return; }
+            if (document.getElementById('textInputContainer').style.display === 'none') {
+                document.getElementById('typeInsteadBtn')?.click();
+            }
+            const input = document.getElementById('textInput');
+            voiceTranscriptBase = input.value.trimEnd();
+            try {
+                voiceRecognition = new browserRecognition();
+                voiceRecognition.lang = voiceLocale(document.getElementById('sourceLang').value);
+                voiceRecognition.continuous = true;
+                voiceRecognition.interimResults = true;
+                voiceRecognition.onresult = event => {
+                    let finalText = '', interimText = '';
+                    for (let i = 0; i < event.results.length; i++) {
+                        const phrase = event.results[i][0]?.transcript || '';
+                        if (event.results[i].isFinal) finalText += phrase + ' ';
+                        else interimText += phrase;
+                    }
+                    input.value = [voiceTranscriptBase, finalText.trim(), interimText.trim()].filter(Boolean).join(' ');
+                    input.dispatchEvent(new Event('input', { bubbles:true }));
+                };
+                voiceRecognition.onerror = event => setListening(false, 'Microphone: ' + event.error);
+                voiceRecognition.onend = () => setListening(false);
+                voiceRecognition.start();
+                setListening(true);
+            } catch (err) { setListening(false, 'Could not start microphone: ' + err.message); }
+        });
+        const browserSpeech = window.speechSynthesis;
+        document.getElementById('voiceSpeakBtn').addEventListener('click', () => {
+            const text = document.getElementById('outputText').value.trim();
+            const status = document.getElementById('voiceSpeakStatus');
+            if (!text) { status.textContent = 'No translated text to read'; return; }
+            if (!browserSpeech || !window.SpeechSynthesisUtterance) { status.textContent = 'Speech playback unavailable'; return; }
+            browserSpeech.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = voiceLocale(document.getElementById('targetLang').value);
+            utterance.onstart = () => status.textContent = 'Reading…';
+            utterance.onend = () => status.textContent = 'Finished';
+            utterance.onerror = () => status.textContent = 'Playback failed';
+            browserSpeech.speak(utterance);
+        });
+        document.getElementById('voiceStopBtn').addEventListener('click', () => {
+            browserSpeech?.cancel();
+            document.getElementById('voiceSpeakStatus').textContent = 'Stopped';
+        });
 
         // DOM Elements
         const dropZone = document.getElementById('dropZone');
