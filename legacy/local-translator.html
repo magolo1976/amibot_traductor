@@ -1,0 +1,1945 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Local Translator - 55 Languages | Powered by translateGemma</title>
+    <meta name="theme-color" content="#eef0f4" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#191b21" media="(prefers-color-scheme: dark)">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%233c5a7d'/%3E%3Ctext x='16' y='20' font-family='Georgia,serif' font-size='16' fill='white' text-anchor='middle'%3Ecy%3C/text%3E%3Crect x='9' y='24' width='14' height='2.5' rx='1.25' fill='%23c8971f'/%3E%3C/svg%3E">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js" integrity="sha384-nFoSjZIoH3CCp8W639jJyQkuPHinJ2NHe7on1xvlUA7SuGfJAfvMldrsoAVm6ECz" crossorigin="anonymous"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        /* Slate palette - light by default, dark via prefers-color-scheme below */
+        :root {
+            color-scheme: light dark;
+            --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            --serif: 'Charter', 'Bitstream Charter', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+
+            --paper: #eef0f4;
+            --card: #ffffff;
+            --card-inset: #f5f6f9;
+            --ink: #23262e;
+            --ink-soft: #565c6b;
+            --ink-faint: #82889a;
+            --line: #dfe2ea;
+
+            --slate: #3c5a7d;        /* primary button fill */
+            --slate-deep: #2e4763;   /* primary hover */
+            --slate-tint: #e8eef5;   /* tinted hover backgrounds */
+            --accent: #3c5a7d;       /* links, icons, accent text */
+            --gold: #c8971f;
+
+            --ok: #256d4f;
+            --ok-tint: #e0f0e8;
+            --err: #a83a32;
+            --err-tint: #f8e7e5;
+            --warn: #93600a;
+            --warn-tint: #faf0d8;
+
+            --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23565c6b' d='M2 4l4 4 4-4z'/%3E%3C/svg%3E");
+            --shadow-1: 0 1px 2px rgba(35,38,46,.06), 0 4px 16px rgba(35,38,46,.07);
+            --shadow-2: 0 4px 12px rgba(35,38,46,.14), 0 12px 40px rgba(35,38,46,.18);
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --paper: #191b21;
+                --card: #22252d;
+                --card-inset: #292c35;
+                --ink: #e6e8ee;
+                --ink-soft: #a9aebc;
+                --ink-faint: #7d8394;
+                --line: #363a45;
+
+                --slate: #46688f;
+                --slate-deep: #54779f;
+                --slate-tint: #2b3646;
+                --accent: #8fb0d3;
+                --gold: #d4a637;
+
+                --ok: #5fb28d;
+                --ok-tint: #24382f;
+                --err: #e08d85;
+                --err-tint: #432b28;
+                --warn: #d3a24b;
+                --warn-tint: #3d3322;
+
+                --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23a9aebc' d='M2 4l4 4 4-4z'/%3E%3C/svg%3E");
+                --shadow-1: 0 1px 2px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.35);
+                --shadow-2: 0 4px 12px rgba(0,0,0,.5), 0 16px 48px rgba(0,0,0,.55);
+            }
+        }
+
+        body {
+            font-family: var(--sans);
+            background: var(--paper);
+            color: var(--ink);
+            min-height: 100vh;
+            line-height: 1.5;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 28px 24px;
+        }
+
+        header {
+            text-align: center;
+            margin: 16px 0 36px;
+        }
+
+        .logo-eyebrow {
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.22em;
+            text-transform: uppercase;
+            color: var(--accent);
+            margin-bottom: 6px;
+        }
+
+        .logo {
+            font-family: var(--serif);
+            font-size: 38px;
+            font-weight: 500;
+            letter-spacing: -0.01em;
+            color: var(--ink);
+        }
+
+        .logo::after {
+            content: '';
+            display: block;
+            width: 56px;
+            height: 3px;
+            background: var(--gold);
+            border-radius: 2px;
+            margin: 14px auto 12px;
+        }
+
+        .tagline {
+            color: var(--ink-soft);
+            font-size: 15px;
+        }
+
+        .main-card {
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            box-shadow: var(--shadow-1);
+            overflow: hidden;
+        }
+
+        .language-bar {
+            display: flex;
+            align-items: center;
+            padding: 14px 16px;
+            border-bottom: 1px solid var(--line);
+            gap: 12px;
+        }
+
+        .language-select {
+            flex: 1;
+            padding: 10px 12px;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 500;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--card);
+            color: var(--ink);
+            cursor: pointer;
+            appearance: none;
+            background-image: var(--arrow);
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+            padding-right: 32px;
+            transition: border-color 0.15s;
+        }
+
+        .language-select:hover {
+            border-color: var(--ink-faint);
+        }
+
+        .language-select:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        .swap-btn {
+            padding: 8px;
+            background: none;
+            border: none;
+            cursor: pointer;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.15s;
+            flex-shrink: 0;
+        }
+
+        .swap-btn:hover {
+            background: var(--slate-tint);
+        }
+
+        .swap-btn svg {
+            width: 20px;
+            height: 20px;
+            fill: var(--ink-soft);
+        }
+
+        .translation-area {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            min-height: 320px;
+        }
+
+        .input-section, .output-section {
+            padding: 18px;
+        }
+
+        .input-section {
+            border-right: 1px solid var(--line);
+        }
+
+        .drop-zone {
+            border: 1.5px dashed var(--line);
+            border-radius: 12px;
+            padding: 40px 24px;
+            text-align: center;
+            transition: border-color 0.15s, background 0.15s;
+            cursor: pointer;
+            min-height: 220px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .drop-zone:hover, .drop-zone.dragover {
+            border-color: var(--accent);
+            background: var(--slate-tint);
+        }
+
+        .drop-zone svg {
+            width: 44px;
+            height: 44px;
+            fill: var(--ink-faint);
+            margin-bottom: 14px;
+        }
+
+        .drop-zone.dragover svg {
+            fill: var(--accent);
+        }
+
+        .drop-zone-text {
+            font-size: 14px;
+            color: var(--ink-soft);
+            margin-bottom: 6px;
+        }
+
+        .drop-zone-hint {
+            font-size: 12px;
+            color: var(--ink-faint);
+        }
+
+        .type-instead {
+            margin-top: 16px;
+            padding: 6px 12px;
+            background: none;
+            border: none;
+            border-radius: 6px;
+            font-family: inherit;
+            font-size: 13px;
+            color: var(--accent);
+            text-decoration: underline;
+            text-underline-offset: 3px;
+            cursor: pointer;
+        }
+
+        .type-instead:hover {
+            background: var(--card);
+        }
+
+        .file-input {
+            display: none;
+        }
+
+        /* The two translation panes read like set type */
+        .text-input {
+            width: 100%;
+            min-height: 220px;
+            border: none;
+            resize: none;
+            background: transparent;
+            font-family: var(--serif);
+            font-size: 17px;
+            line-height: 1.65;
+            color: var(--ink);
+            caret-color: var(--accent);
+            outline: none;
+        }
+
+        .text-input::placeholder {
+            color: var(--ink-faint);
+        }
+
+        .output-text {
+            min-height: 220px;
+            font-family: var(--serif);
+            font-size: 17px;
+            line-height: 1.65;
+            color: var(--ink);
+            white-space: pre-wrap;
+        }
+
+        .output-placeholder {
+            color: var(--ink-faint);
+            font-style: italic;
+        }
+
+        .file-preview {
+            display: flex;
+            align-items: center;
+            padding: 12px;
+            background: var(--card-inset);
+            border-radius: 10px;
+            margin-bottom: 16px;
+        }
+
+        .file-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 12px;
+            font-size: 12px;
+            font-weight: 600;
+            color: white;
+        }
+
+        .file-icon.pdf { background: #b0524a; }
+        .file-icon.docx { background: #4a6c94; }
+        .file-icon.image { background: #3d8a68; }
+        .file-icon.txt { background: #7d8394; }
+
+        .file-info {
+            flex: 1;
+        }
+
+        .file-name {
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--ink);
+        }
+
+        .file-size {
+            font-size: 12px;
+            color: var(--ink-faint);
+        }
+
+        .remove-file {
+            padding: 8px;
+            background: none;
+            border: none;
+            cursor: pointer;
+            border-radius: 50%;
+            transition: background 0.15s;
+        }
+
+        .remove-file:hover {
+            background: var(--slate-tint);
+        }
+
+        .remove-file svg {
+            width: 20px;
+            height: 20px;
+            fill: var(--ink-faint);
+        }
+
+        .actions {
+            padding: 14px 16px;
+            border-top: 1px solid var(--line);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .translate-btn {
+            background: var(--slate);
+            color: white;
+            border: none;
+            padding: 10px 26px;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 600;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.15s, box-shadow 0.15s;
+        }
+
+        .translate-btn:hover {
+            background: var(--slate-deep);
+            box-shadow: var(--shadow-1);
+        }
+
+        .translate-btn:disabled {
+            background: var(--line);
+            color: var(--ink-faint);
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            font-size: 13px;
+            color: var(--ink-soft);
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 8px;
+            flex-shrink: 0;
+        }
+
+        .status-dot.connected { background: var(--ok); }
+        .status-dot.disconnected { background: var(--err); }
+        .status-dot.loading { background: var(--warn); animation: pulse 1s infinite; }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .settings {
+            margin-top: 24px;
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            box-shadow: var(--shadow-1);
+            padding: 20px;
+        }
+
+        .settings-title {
+            font-family: var(--serif);
+            font-size: 19px;
+            font-weight: 500;
+            margin-bottom: 16px;
+            color: var(--ink);
+        }
+
+        .setting-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 0;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .setting-row:last-child {
+            border-bottom: none;
+        }
+
+        .setting-label {
+            font-size: 14px;
+            color: var(--ink-soft);
+        }
+
+        .setting-control {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .setting-select {
+            padding: 8px 12px;
+            font-family: inherit;
+            font-size: 14px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--card);
+            color: var(--ink);
+            cursor: pointer;
+        }
+
+        .setting-select:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        .setting-input {
+            padding: 8px 12px;
+            font-family: inherit;
+            font-size: 14px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--card);
+            color: var(--ink);
+            width: 220px;
+        }
+
+        .setting-input:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        .pull-btn {
+            padding: 8px 16px;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 500;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--card);
+            color: var(--ink-soft);
+            cursor: pointer;
+            transition: background 0.15s, border-color 0.15s;
+        }
+
+        .pull-btn:hover {
+            background: var(--card-inset);
+            border-color: var(--ink-faint);
+        }
+
+        .pull-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .pull-btn.pulling {
+            background: var(--slate-tint);
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        .model-status {
+            font-size: 12px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-weight: 500;
+        }
+
+        .model-status.installed {
+            background: var(--ok-tint);
+            color: var(--ok);
+        }
+
+        .model-status.not-installed {
+            background: var(--err-tint);
+            color: var(--err);
+        }
+
+        .model-status.pulling {
+            background: var(--warn-tint);
+            color: var(--warn);
+        }
+
+        .loading-spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(255,255,255,0.35);
+            border-top-color: white;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            margin-right: 8px;
+            vertical-align: -3px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .image-preview {
+            max-width: 100%;
+            max-height: 150px;
+            border-radius: 8px;
+            margin-bottom: 12px;
+        }
+
+        .char-count {
+            font-size: 12px;
+            color: var(--ink-faint);
+            text-align: right;
+            margin-top: 8px;
+        }
+
+        .error-message {
+            background: var(--err-tint);
+            color: var(--err);
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            line-height: 1.55;
+            margin-bottom: 16px;
+        }
+
+        .copy-btn {
+            background: none;
+            border: none;
+            padding: 8px;
+            cursor: pointer;
+            border-radius: 6px;
+            transition: background 0.15s;
+        }
+
+        .copy-btn:hover {
+            background: var(--slate-tint);
+        }
+
+        .copy-btn svg {
+            width: 20px;
+            height: 20px;
+            fill: var(--ink-faint);
+        }
+
+        .copy-btn:hover svg {
+            fill: var(--accent);
+        }
+
+        .output-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            min-height: 36px;
+            margin-bottom: 10px;
+        }
+
+        .output-label {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--ink-faint);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+        }
+
+        .new-translation-btn {
+            background: transparent;
+            color: var(--accent);
+            border: 1px solid var(--line);
+            padding: 10px 20px;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 500;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.15s, border-color 0.15s;
+            margin-right: 12px;
+            display: none;
+        }
+
+        .new-translation-btn:hover {
+            background: var(--slate-tint);
+            border-color: var(--accent);
+        }
+
+        .new-translation-btn.visible {
+            display: inline-block;
+        }
+
+        .history-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .history-count {
+            font-family: var(--sans);
+            font-size: 13px;
+            font-weight: 400;
+            color: var(--ink-faint);
+        }
+
+        .history-toggle-btn, .history-clear-btn {
+            background: var(--card);
+            color: var(--accent);
+            border: 1px solid var(--line);
+            padding: 6px 14px;
+            font-family: inherit;
+            font-size: 13px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-left: 8px;
+            transition: background 0.15s, border-color 0.15s;
+        }
+
+        .history-toggle-btn:hover, .history-clear-btn:hover {
+            background: var(--slate-tint);
+            border-color: var(--accent);
+        }
+
+        .history-clear-btn {
+            color: var(--err);
+        }
+
+        .history-clear-btn:hover {
+            background: var(--err-tint);
+            border-color: var(--err);
+        }
+
+        .history-list {
+            margin-top: 16px;
+        }
+
+        .history-item {
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            padding: 12px 14px;
+            margin-bottom: 10px;
+            transition: background 0.15s;
+        }
+
+        .history-item:hover {
+            background: var(--card-inset);
+        }
+
+        .history-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            color: var(--ink-faint);
+            margin-bottom: 6px;
+        }
+
+        .history-snippet {
+            font-family: var(--serif);
+            font-size: 14px;
+            color: var(--ink);
+            white-space: pre-wrap;
+            max-height: 72px;
+            overflow: hidden;
+        }
+
+        .history-actions button {
+            background: none;
+            border: none;
+            font-family: inherit;
+            color: var(--accent);
+            font-size: 12px;
+            cursor: pointer;
+            padding: 2px 6px;
+        }
+
+        .history-actions button:hover {
+            text-decoration: underline;
+        }
+
+        .history-empty {
+            color: var(--ink-faint);
+            font-style: italic;
+            font-size: 14px;
+        }
+
+        footer {
+            text-align: center;
+            padding: 28px 24px;
+            font-size: 13px;
+            color: var(--ink-faint);
+        }
+
+        footer a {
+            color: var(--accent);
+            text-decoration: none;
+        }
+
+        footer a:hover {
+            text-decoration: underline;
+        }
+
+        /* Pull progress modal */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-overlay.active {
+            display: flex;
+        }
+
+        .modal {
+            background: var(--card);
+            border: 1px solid var(--line);
+            border-radius: 14px;
+            padding: 24px;
+            max-width: 400px;
+            width: 90%;
+            box-shadow: var(--shadow-2);
+        }
+
+        .modal-title {
+            font-family: var(--serif);
+            font-size: 19px;
+            font-weight: 500;
+            margin-bottom: 16px;
+        }
+
+        .progress-bar {
+            height: 4px;
+            background: var(--line);
+            border-radius: 2px;
+            overflow: hidden;
+            margin-bottom: 12px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--slate);
+            transition: width 0.3s;
+            width: 0%;
+        }
+
+        .progress-text {
+            font-size: 13px;
+            color: var(--ink-soft);
+            margin-bottom: 8px;
+        }
+
+        .progress-detail {
+            font-size: 12px;
+            color: var(--ink-faint);
+        }
+
+        :is(button, select, input, textarea, a):focus-visible {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
+        }
+
+        @media (max-width: 768px) {
+            .logo {
+                font-size: 30px;
+            }
+
+            .translation-area {
+                grid-template-columns: 1fr;
+            }
+
+            .actions {
+                flex-wrap: wrap;
+                gap: 12px;
+            }
+
+            .actions > div {
+                margin-left: auto;
+            }
+
+            .setting-row {
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+
+            .setting-control {
+                flex-wrap: wrap;
+            }
+
+            .input-section {
+                border-right: none;
+                border-bottom: 1px solid var(--line);
+            }
+
+            .language-bar {
+                flex-wrap: wrap;
+            }
+
+            .language-select {
+                min-width: calc(50% - 24px);
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            * {
+                transition: none !important;
+            }
+
+            .status-dot.loading {
+                animation: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <p class="logo-eyebrow">Cyfieithydd lleol</p>
+            <h1 class="logo">Local Translator</h1>
+            <p class="tagline">Every word stays on your machine. 55 languages, powered by translateGemma.</p>
+        </header>
+
+        <div class="main-card">
+            <div class="language-bar">
+                <select class="language-select" id="sourceLang"></select>
+                <button class="swap-btn" id="swapBtn" title="Swap languages">
+                    <svg viewBox="0 0 24 24"><path d="M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></svg>
+                </button>
+                <select class="language-select" id="targetLang"></select>
+            </div>
+
+            <div class="translation-area">
+                <div class="input-section">
+                    <div class="output-header">
+                        <span class="output-label">Original</span>
+                    </div>
+                    <div id="filePreview" style="display: none;"></div>
+                    <div id="errorMessage" class="error-message" style="display: none;"></div>
+                    
+                    <div id="dropZone" class="drop-zone">
+                        <svg viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/></svg>
+                        <p class="drop-zone-text">Drag & drop a file here, or click to browse</p>
+                        <p class="drop-zone-hint">PDF, Word (.docx), images and plain text</p>
+                        <button type="button" class="type-instead" id="typeInsteadBtn">or start typing instead</button>
+                        <input type="file" id="fileInput" class="file-input" accept=".pdf,.docx,.doc,.txt,.png,.jpg,.jpeg,.gif,.webp">
+                    </div>
+
+                    <div id="textInputContainer" style="display: none;">
+                        <textarea id="textInput" class="text-input" placeholder="Type or paste text here to translate..."></textarea>
+                        <div class="char-count"><span id="charCount">0</span> characters · Ctrl+Enter translates</div>
+                    </div>
+                </div>
+
+                <div class="output-section">
+                    <div class="output-header">
+                        <span class="output-label">Translation</span>
+                        <div>
+                            <button class="copy-btn" id="downloadBtn" title="Download translation as .txt">
+                                <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                            </button>
+                            <button class="copy-btn" id="copyBtn" title="Copy translation">
+                                <svg viewBox="0 0 24 24"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="outputText" class="output-text">
+                        <span class="output-placeholder">Translation will appear here...</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="actions">
+                <div class="status">
+                    <span class="status-dot" id="statusDot"></span>
+                    <span id="statusText">Checking Ollama connection...</span>
+                </div>
+                <div>
+                    <button class="new-translation-btn" id="newTranslationBtn">New Translation</button>
+                    <button class="translate-btn" id="translateBtn" disabled>Translate</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="settings">
+            <h2 class="settings-title">Settings</h2>
+            <div class="setting-row">
+                <span class="setting-label">Model</span>
+                <div class="setting-control">
+                    <select class="setting-select" id="modelSelect">
+                        <option value="translategemma" data-size="3.3GB">translategemma (4B - 3.3GB)</option>
+                        <option value="translategemma:12b" data-size="8.1GB">translategemma:12b (8.1GB)</option>
+                        <option value="translategemma:27b" data-size="17GB" selected>translategemma:27b (17GB)</option>
+                    </select>
+                    <span class="model-status" id="modelStatus">Checking...</span>
+                    <button class="pull-btn" id="pullBtn" style="display: none;">Download</button>
+                </div>
+            </div>
+            <div class="setting-row">
+                <span class="setting-label">Ollama URL</span>
+                <input type="text" class="setting-input" id="ollamaUrl" value="http://localhost:11434">
+            </div>
+        </div>
+
+        <div class="settings" id="historySection">
+            <div class="history-header">
+                <h2 class="settings-title" style="margin-bottom:0">History <span id="historyCount" class="history-count"></span></h2>
+                <div>
+                    <button class="history-toggle-btn" id="historyToggleBtn">Show</button>
+                    <button class="history-clear-btn" id="historyClearBtn" style="display:none">Clear all</button>
+                </div>
+            </div>
+            <div id="historyList" class="history-list" style="display:none"></div>
+        </div>
+
+        <footer>
+            <p>All translations happen locally on your computer. No data is sent to external servers.</p>
+            <p style="margin-top: 8px;">Powered by <a href="https://ollama.com/library/translategemma" target="_blank">translateGemma</a> and <a href="https://ollama.com" target="_blank">Ollama</a></p>
+            <p style="margin-top: 8px;">Created by <a href="https://github.com/Dwain-Barnes" target="_blank">Dwain-Barnes</a></p>
+        </footer>
+    </div>
+
+    <!-- Pull Progress Modal -->
+    <div class="modal-overlay" id="pullModal">
+        <div class="modal">
+            <h3 class="modal-title">Downloading Model</h3>
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <p class="progress-text" id="progressText">Starting download...</p>
+            <p class="progress-detail" id="progressDetail"></p>
+        </div>
+    </div>
+
+    <script>
+        // Initialize PDF.js worker
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        // Supported languages (55 core languages from translateGemma)
+        const LANGUAGES = [
+            { code: 'en', name: 'English' },
+            { code: 'af', name: 'Afrikaans' },
+            { code: 'ar', name: 'Arabic' },
+            { code: 'bg', name: 'Bulgarian' },
+            { code: 'bn', name: 'Bengali' },
+            { code: 'ca', name: 'Catalan' },
+            { code: 'cs', name: 'Czech' },
+            { code: 'cy', name: 'Welsh' },
+            { code: 'da', name: 'Danish' },
+            { code: 'de', name: 'German' },
+            { code: 'el', name: 'Greek' },
+            { code: 'es', name: 'Spanish' },
+            { code: 'et', name: 'Estonian' },
+            { code: 'fa', name: 'Persian' },
+            { code: 'fi', name: 'Finnish' },
+            { code: 'fr', name: 'French' },
+            { code: 'ga', name: 'Irish' },
+            { code: 'gd', name: 'Scottish Gaelic' },
+            { code: 'gl', name: 'Galician' },
+            { code: 'gu', name: 'Gujarati' },
+            { code: 'he', name: 'Hebrew' },
+            { code: 'hi', name: 'Hindi' },
+            { code: 'hr', name: 'Croatian' },
+            { code: 'hu', name: 'Hungarian' },
+            { code: 'id', name: 'Indonesian' },
+            { code: 'it', name: 'Italian' },
+            { code: 'ja', name: 'Japanese' },
+            { code: 'kn', name: 'Kannada' },
+            { code: 'ko', name: 'Korean' },
+            { code: 'lt', name: 'Lithuanian' },
+            { code: 'lv', name: 'Latvian' },
+            { code: 'mk', name: 'Macedonian' },
+            { code: 'ml', name: 'Malayalam' },
+            { code: 'mr', name: 'Marathi' },
+            { code: 'ms', name: 'Malay' },
+            { code: 'mt', name: 'Maltese' },
+            { code: 'nl', name: 'Dutch' },
+            { code: 'no', name: 'Norwegian' },
+            { code: 'pl', name: 'Polish' },
+            { code: 'pt', name: 'Portuguese' },
+            { code: 'ro', name: 'Romanian' },
+            { code: 'ru', name: 'Russian' },
+            { code: 'sk', name: 'Slovak' },
+            { code: 'sl', name: 'Slovenian' },
+            { code: 'sq', name: 'Albanian' },
+            { code: 'sr', name: 'Serbian' },
+            { code: 'sv', name: 'Swedish' },
+            { code: 'sw', name: 'Swahili' },
+            { code: 'ta', name: 'Tamil' },
+            { code: 'te', name: 'Telugu' },
+            { code: 'th', name: 'Thai' },
+            { code: 'tr', name: 'Turkish' },
+            { code: 'uk', name: 'Ukrainian' },
+            { code: 'ur', name: 'Urdu' },
+            { code: 'vi', name: 'Vietnamese' },
+            { code: 'zh-Hans', name: 'Chinese (Simplified)' },
+            { code: 'zh-Hant', name: 'Chinese (Traditional)' }
+        ];
+
+        // State
+        let currentFile = null;
+        let currentText = '';
+        let currentImageBase64 = null;
+        let currentPdfImages = null;
+        let lastDetectedLangName = null;
+        let installedModels = [];
+
+        // DOM Elements
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const filePreview = document.getElementById('filePreview');
+        const textInputContainer = document.getElementById('textInputContainer');
+        const textInput = document.getElementById('textInput');
+        const charCount = document.getElementById('charCount');
+        const outputText = document.getElementById('outputText');
+        const translateBtn = document.getElementById('translateBtn');
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+        const copyBtn = document.getElementById('copyBtn');
+        const modelSelect = document.getElementById('modelSelect');
+        const modelStatus = document.getElementById('modelStatus');
+        const pullBtn = document.getElementById('pullBtn');
+        const ollamaUrl = document.getElementById('ollamaUrl');
+        const swapBtn = document.getElementById('swapBtn');
+        const sourceLang = document.getElementById('sourceLang');
+        const targetLang = document.getElementById('targetLang');
+        const errorMessage = document.getElementById('errorMessage');
+        const pullModal = document.getElementById('pullModal');
+        const progressFill = document.getElementById('progressFill');
+        const progressText = document.getElementById('progressText');
+        const progressDetail = document.getElementById('progressDetail');
+        const newTranslationBtn = document.getElementById('newTranslationBtn');
+
+        // Initialize language dropdowns
+        function initLanguages() {
+            const autoOption = document.createElement('option');
+            autoOption.value = 'auto';
+            autoOption.textContent = 'Auto-detect';
+            sourceLang.appendChild(autoOption);
+
+            LANGUAGES.forEach(lang => {
+                const sourceOption = document.createElement('option');
+                sourceOption.value = lang.code;
+                sourceOption.textContent = lang.name;
+                sourceLang.appendChild(sourceOption);
+
+                const targetOption = document.createElement('option');
+                targetOption.value = lang.code;
+                targetOption.textContent = lang.name;
+                targetLang.appendChild(targetOption);
+            });
+
+            // Set defaults
+            sourceLang.value = 'en';
+            targetLang.value = 'cy'; // Welsh as default target
+        }
+
+        // Check Ollama connection and model status
+        async function checkConnection() {
+            statusDot.className = 'status-dot loading';
+            statusText.textContent = 'Checking Ollama connection...';
+
+            try {
+                const response = await fetch(`${ollamaUrl.value}/api/tags`);
+                if (response.ok) {
+                    const data = await response.json();
+                    installedModels = data.models?.map(m => m.name) || [];
+
+                    statusDot.className = 'status-dot connected';
+                    statusText.textContent = 'Connected to Ollama';
+                    hideError();
+
+                    // Auto-select first installed translategemma model
+                    const installedTranslateGemma = installedModels.find(m =>
+                        m.startsWith('translategemma')
+                    );
+                    if (installedTranslateGemma) {
+                        modelSelect.value = installedTranslateGemma.replace(':latest', '');
+                    }
+
+                    checkModelStatus();
+                } else {
+                    throw new Error('Connection failed');
+                }
+            } catch (error) {
+                statusDot.className = 'status-dot disconnected';
+                statusText.textContent = 'Cannot connect to Ollama. Is it running?';
+                if (window.location.protocol === 'file:') {
+                    showError('Cannot reach Ollama. If Ollama IS running, this is almost certainly a CORS issue: pages opened directly from disk (file://) are blocked by Ollama\'s default security settings. Fix: set the environment variable OLLAMA_ORIGINS="*" and restart Ollama (Windows: setx OLLAMA_ORIGINS "*" then restart the Ollama app · macOS: launchctl setenv OLLAMA_ORIGINS "*" then restart Ollama · Linux: OLLAMA_ORIGINS="*" ollama serve). Alternatively, serve this file from a local webserver, e.g. run "python -m http.server" in this folder and open http://localhost:8000/local-translator.html');
+                } else {
+                    showError('Cannot reach Ollama at ' + ollamaUrl.value + '. Check that Ollama is running (try "ollama serve" in a terminal) and that the URL in Settings is correct. If Ollama runs on another machine or port, you may also need to set OLLAMA_ORIGINS to allow this page\'s origin.');
+                }
+                translateBtn.disabled = true;
+                modelStatus.className = 'model-status not-installed';
+                modelStatus.textContent = 'Offline';
+                pullBtn.style.display = 'none';
+            }
+        }
+
+        // Check if selected model is installed
+        function checkModelStatus() {
+            const selectedModel = modelSelect.value;
+
+            // Exact match check
+            const isInstalled = installedModels.some(m => {
+                // Remove :latest suffix for comparison
+                const modelName = m.replace(':latest', '');
+                return modelName === selectedModel || m === selectedModel;
+            });
+
+            console.log('Checking model:', selectedModel);
+            console.log('Installed models:', installedModels);
+            console.log('Is installed:', isInstalled);
+
+            if (isInstalled) {
+                modelStatus.className = 'model-status installed';
+                modelStatus.textContent = 'Installed ✓';
+                pullBtn.style.display = 'none';
+                translateBtn.disabled = false;
+            } else {
+                modelStatus.className = 'model-status not-installed';
+                modelStatus.textContent = 'Not installed';
+                pullBtn.style.display = 'inline-block';
+                translateBtn.disabled = true;
+            }
+        }
+
+        // Pull model from Ollama
+        async function pullModel() {
+            const modelName = modelSelect.value;
+            
+            pullBtn.disabled = true;
+            pullBtn.classList.add('pulling');
+            pullBtn.textContent = 'Downloading...';
+            modelStatus.className = 'model-status pulling';
+            modelStatus.textContent = 'Downloading...';
+            
+            pullModal.classList.add('active');
+            progressFill.style.width = '0%';
+            progressText.textContent = 'Starting download...';
+            progressDetail.textContent = '';
+
+            try {
+                const response = await fetch(`${ollamaUrl.value}/api/pull`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ model: modelName, stream: true })
+                });
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    const text = decoder.decode(value);
+                    const lines = text.split('\n').filter(line => line.trim());
+
+                    for (const line of lines) {
+                        try {
+                            const data = JSON.parse(line);
+                            
+                            if (data.status) {
+                                progressText.textContent = data.status;
+                            }
+                            
+                            if (data.total && data.completed) {
+                                const percent = Math.round((data.completed / data.total) * 100);
+                                progressFill.style.width = `${percent}%`;
+                                progressDetail.textContent = `${formatBytes(data.completed)} / ${formatBytes(data.total)}`;
+                            }
+
+                            if (data.status === 'success') {
+                                progressFill.style.width = '100%';
+                                progressText.textContent = 'Download complete!';
+                            }
+                        } catch (e) {
+                            // Ignore JSON parse errors for incomplete chunks
+                        }
+                    }
+                }
+
+                // Refresh model list
+                await checkConnection();
+                
+                setTimeout(() => {
+                    pullModal.classList.remove('active');
+                }, 1500);
+
+            } catch (error) {
+                progressText.textContent = 'Download failed: ' + error.message;
+                modelStatus.className = 'model-status not-installed';
+                modelStatus.textContent = 'Download failed';
+                
+                setTimeout(() => {
+                    pullModal.classList.remove('active');
+                }, 3000);
+            } finally {
+                pullBtn.disabled = false;
+                pullBtn.classList.remove('pulling');
+                pullBtn.textContent = 'Download';
+            }
+        }
+
+        function formatBytes(bytes) {
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+            if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+            return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+        }
+
+        // File handling
+        dropZone.addEventListener('click', () => fileInput.click());
+        
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('dragover');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('dragover');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        });
+
+        async function handleFile(file) {
+            currentFile = file;
+            currentImageBase64 = null;
+            currentPdfImages = null;
+            hideError();
+
+            const fileType = getFileType(file);
+            showFilePreview(file, fileType);
+
+            try {
+                if (fileType === 'image') {
+                    const base64 = await fileToBase64(file);
+                    currentImageBase64 = base64.split(',')[1];
+                    currentText = '[Image file - will extract and translate text from image]';
+                } else if (fileType === 'pdf') {
+                    if (typeof pdfjsLib === 'undefined') {
+                        showError('The PDF library (pdf.js) failed to load. An internet connection is required the first time the page loads its libraries from the CDN.');
+                        return;
+                    }
+                    currentPdfImages = null;
+                    currentText = await extractPdfText(file);
+                    if (!currentText || currentText.replace(/\s/g, '').length < 20) {
+                        // Likely a scanned/image-only PDF with no text layer.
+                        // Fall back to rendering pages as images for vision translation.
+                        currentText = '';
+                        currentPdfImages = await renderPdfPagesToImages(file);
+                        if (!currentPdfImages || currentPdfImages.length === 0) {
+                            showError('No text could be extracted from this PDF and its pages could not be rendered. The file may be corrupted or password-protected.');
+                            return;
+                        }
+                    }
+                } else if (fileType === 'docx') {
+                    currentText = await extractDocxText(file);
+                } else if (fileType === 'txt') {
+                    currentText = await file.text();
+                } else {
+                    showError('Unsupported file type. Please use images, PDF, Word (.docx), or text files.');
+                    return;
+                }
+
+                textInputContainer.style.display = 'block';
+                dropZone.style.display = 'none';
+
+                if (fileType === 'image') {
+                    textInput.value = '';
+                    textInput.placeholder = 'Image loaded - text will be extracted and translated automatically';
+                } else if (fileType === 'pdf' && currentPdfImages) {
+                    textInput.value = '';
+                    textInput.placeholder = `Scanned PDF detected (no text layer) - ${currentPdfImages.length} page(s) will be translated using vision`;
+                } else {
+                    textInput.value = currentText;
+                    charCount.textContent = currentText.length;
+                }
+
+            } catch (error) {
+                showError(`Error processing file: ${error.message}`);
+            }
+        }
+
+        function getFileType(file) {
+            const ext = file.name.split('.').pop().toLowerCase();
+            if (['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) return 'image';
+            if (ext === 'pdf') return 'pdf';
+            if (['docx', 'doc'].includes(ext)) return 'docx';
+            if (ext === 'txt') return 'txt';
+            return 'unknown';
+        }
+
+        function showFilePreview(file, fileType) {
+            const size = formatBytes(file.size);
+            
+            let previewHtml = `
+                <div class="file-preview">
+                    <div class="file-icon ${fileType}">${fileType.toUpperCase()}</div>
+                    <div class="file-info">
+                        <div class="file-name">${file.name}</div>
+                        <div class="file-size">${size}</div>
+                    </div>
+                    <button class="remove-file" id="removeFile">
+                        <svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+                    </button>
+                </div>
+            `;
+            
+            if (fileType === 'image') {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    previewHtml = `<img src="${e.target.result}" class="image-preview" alt="Preview">` + previewHtml;
+                    filePreview.innerHTML = previewHtml;
+                    attachRemoveHandler();
+                };
+                reader.readAsDataURL(file);
+            } else {
+                filePreview.innerHTML = previewHtml;
+                attachRemoveHandler();
+            }
+            
+            filePreview.style.display = 'block';
+        }
+
+        function attachRemoveHandler() {
+            document.getElementById('removeFile').addEventListener('click', () => {
+                currentFile = null;
+                currentText = '';
+                currentImageBase64 = null;
+                currentPdfImages = null;
+                filePreview.style.display = 'none';
+                filePreview.innerHTML = '';
+                textInputContainer.style.display = 'none';
+                dropZone.style.display = 'flex';
+                textInput.value = '';
+                charCount.textContent = '0';
+                fileInput.value = '';
+            });
+        }
+
+        function fileToBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function extractPdfText(file) {
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            let text = '';
+            
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const content = await page.getTextContent();
+                const pageText = content.items.map(item => item.str).join(' ');
+                text += pageText + '\n\n';
+            }
+            
+            return text.trim();
+        }
+
+        // Render PDF pages to base64 PNG images (for scanned PDFs with no text layer)
+        async function renderPdfPagesToImages(file) {
+            const MAX_PAGES = 20; // safety cap
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            const numPages = Math.min(pdf.numPages, MAX_PAGES);
+            const images = [];
+
+            for (let i = 1; i <= numPages; i++) {
+                const page = await pdf.getPage(i);
+                const viewport = page.getViewport({ scale: 2 });
+                const canvas = document.createElement('canvas');
+                canvas.width = viewport.width;
+                canvas.height = viewport.height;
+                const ctx = canvas.getContext('2d');
+                await page.render({ canvasContext: ctx, viewport }).promise;
+                // strip the data URL prefix for the Ollama API
+                images.push(canvas.toDataURL('image/png').split(',')[1]);
+            }
+
+            if (pdf.numPages > MAX_PAGES) {
+                showError(`Note: this PDF has ${pdf.numPages} pages; only the first ${MAX_PAGES} will be translated.`);
+            }
+
+            return images;
+        }
+
+        async function extractDocxText(file) {
+            const arrayBuffer = await file.arrayBuffer();
+            const result = await mammoth.extractRawText({ arrayBuffer });
+            return result.value;
+        }
+
+        // Text input handling
+        textInput.addEventListener('input', () => {
+            currentText = textInput.value;
+            charCount.textContent = currentText.length;
+            
+            if (!currentFile && currentText.length > 0) {
+                dropZone.style.display = 'none';
+                textInputContainer.style.display = 'block';
+            }
+        });
+
+        dropZone.addEventListener('dblclick', () => {
+            dropZone.style.display = 'none';
+            textInputContainer.style.display = 'block';
+            textInput.focus();
+        });
+
+        document.getElementById('typeInsteadBtn').addEventListener('click', (e) => {
+            e.stopPropagation(); // don't trigger the drop zone's file picker
+            dropZone.style.display = 'none';
+            textInputContainer.style.display = 'block';
+            textInput.focus();
+        });
+
+        // Ctrl+Enter (Cmd+Enter on Mac) translates from the textarea
+        textInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !translateBtn.disabled) {
+                translateBtn.click();
+            }
+        });
+
+        // Language swap
+        swapBtn.addEventListener('click', () => {
+            if (sourceLang.value === 'auto') {
+                // Resolve auto to the last detected language if we have one
+                const detected = LANGUAGES.find(l => l.name.toLowerCase() === (lastDetectedLangName || '').toLowerCase());
+                if (!detected) return; // nothing sensible to swap yet
+                sourceLang.value = targetLang.value;
+                targetLang.value = detected.code;
+                return;
+            }
+            const temp = sourceLang.value;
+            sourceLang.value = targetLang.value;
+            targetLang.value = temp;
+        });
+
+        // Translation
+        translateBtn.addEventListener('click', async () => {
+            const textToTranslate = (currentImageBase64 || currentPdfImages) ? null : (textInput.value || currentText);
+
+            if (!textToTranslate && !currentImageBase64 && !currentPdfImages) {
+                showError('Please enter text or upload a file to translate');
+                return;
+            }
+
+            translateBtn.disabled = true;
+            translateBtn.innerHTML = '<span class="loading-spinner"></span>Translating...';
+            outputText.innerHTML = '<span class="output-placeholder">Translating...</span>';
+            hideError();
+
+            let streamStarted = false;
+            const appendToken = (token) => {
+                if (!streamStarted) {
+                    outputText.textContent = '';
+                    streamStarted = true;
+                }
+                outputText.textContent += token;
+            };
+
+            try {
+                let result;
+
+                if (currentImageBase64) {
+                    result = await translateWithVision(currentImageBase64, appendToken);
+                } else if (currentPdfImages) {
+                    result = '';
+                    for (let i = 0; i < currentPdfImages.length; i++) {
+                        translateBtn.innerHTML = `<span class="loading-spinner"></span>Page ${i + 1}/${currentPdfImages.length}...`;
+                        if (i > 0) appendToken('\n\n');
+                        result += (i > 0 ? '\n\n' : '') + await translateWithVision(currentPdfImages[i], appendToken);
+                    }
+                } else {
+                    // Auto-detect source language if requested
+                    if (sourceLang.value === 'auto') {
+                        translateBtn.innerHTML = '<span class="loading-spinner"></span>Detecting language...';
+                        outputText.innerHTML = '<span class="output-placeholder">Detecting source language...</span>';
+                        lastDetectedLangName = await detectLanguage(textToTranslate);
+                        if (lastDetectedLangName) {
+                            statusText.textContent = `Connected to Ollama · Detected: ${lastDetectedLangName}`;
+                        }
+                    }
+
+                    const chunks = chunkText(textToTranslate);
+                    result = '';
+                    for (let i = 0; i < chunks.length; i++) {
+                        if (chunks.length > 1) {
+                            translateBtn.innerHTML = `<span class="loading-spinner"></span>Part ${i + 1}/${chunks.length}...`;
+                        } else {
+                            translateBtn.innerHTML = '<span class="loading-spinner"></span>Translating...';
+                        }
+                        if (i > 0) appendToken('\n\n');
+                        result += (i > 0 ? '\n\n' : '') + await translateText(chunks[i], appendToken);
+                    }
+                }
+
+                outputText.textContent = result;
+
+                // Save to history
+                saveHistoryEntry(textToTranslate, result);
+
+                // Show "New Translation" button after successful translation
+                newTranslationBtn.classList.add('visible');
+
+            } catch (error) {
+                showError(`Translation failed: ${error.message}`);
+                outputText.innerHTML = '<span class="output-placeholder">Translation failed</span>';
+                newTranslationBtn.classList.remove('visible');
+            } finally {
+                translateBtn.disabled = false;
+                translateBtn.textContent = 'Translate';
+            }
+        });
+
+        // New Translation button
+        newTranslationBtn.addEventListener('click', () => {
+            // Reset everything
+            currentFile = null;
+            currentText = '';
+            currentImageBase64 = null;
+            currentPdfImages = null;
+            filePreview.style.display = 'none';
+            filePreview.innerHTML = '';
+            textInputContainer.style.display = 'none';
+            dropZone.style.display = 'flex';
+            textInput.value = '';
+            charCount.textContent = '0';
+            fileInput.value = '';
+            outputText.innerHTML = '<span class="output-placeholder">Translation will appear here...</span>';
+            newTranslationBtn.classList.remove('visible');
+            hideError();
+        });
+
+        function getLanguageName(code) {
+            const lang = LANGUAGES.find(l => l.code === code);
+            return lang ? lang.name : code;
+        }
+
+        // Read an NDJSON streaming response from Ollama, calling onToken for each token
+        async function readOllamaStream(response, extractToken, onToken) {
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+            let full = '';
+
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split('\n');
+                buffer = lines.pop(); // keep incomplete line for next chunk
+
+                for (const line of lines) {
+                    if (!line.trim()) continue;
+                    let data;
+                    try {
+                        data = JSON.parse(line);
+                    } catch (e) {
+                        continue; // incomplete/malformed chunk
+                    }
+                    if (data.error) throw new Error(data.error);
+                    const token = extractToken(data);
+                    if (token) {
+                        full += token;
+                        if (onToken) onToken(token);
+                    }
+                }
+            }
+            return full;
+        }
+
+        // Ask the model to identify the source language (used when "Auto-detect" is selected)
+        async function detectLanguage(text) {
+            const sample = text.slice(0, 600);
+            const prompt = `Identify the language of the following text. Respond with ONLY the English name of the language (e.g. "French", "Welsh", "Japanese") and nothing else.\n\n${sample}`;
+
+            const response = await fetch(`${ollamaUrl.value}/api/generate`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    model: modelSelect.value,
+                    prompt: prompt,
+                    stream: false
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error(`Language detection failed: ${response.status} ${response.statusText}`);
+            }
+
+            const data = await response.json();
+            const name = (data.response || '').trim().split('\n')[0].replace(/[^A-Za-z ()\-]/g, '').trim();
+            return name || null;
+        }
+
+        // Split long text into translation-sized chunks on paragraph/sentence boundaries
+        function chunkText(text, maxLen = 3000) {
+            if (text.length <= maxLen) return [text];
+
+            const chunks = [];
+            let current = '';
+            const paragraphs = text.split(/\n\s*\n/);
+
+            const push = () => {
+                if (current.trim()) chunks.push(current.trim());
+                current = '';
+            };
+
+            for (const para of paragraphs) {
+                if (para.length > maxLen) {
+                    // Paragraph itself too long - split on sentences
+                    const sentences = para.match(/[^.!?]+[.!?]+["')\]]*\s*|.+$/g) || [para];
+                    for (const sentence of sentences) {
+                        if ((current + sentence).length > maxLen) push();
+                        current += sentence;
+                    }
+                    current += '\n\n';
+                } else {
+                    if ((current + para).length > maxLen) push();
+                    current += para + '\n\n';
+                }
+            }
+            push();
+            return chunks;
+        }
+
+        async function translateText(text, onToken) {
+            const sourceCode = sourceLang.value;
+            const targetCode = targetLang.value;
+            const targetName = getLanguageName(targetCode);
+
+            let sourceLabel;
+            if (sourceCode === 'auto') {
+                sourceLabel = lastDetectedLangName || 'the source language';
+            } else {
+                sourceLabel = `${getLanguageName(sourceCode)} (${sourceCode})`;
+            }
+
+            const prompt = `You are a professional ${sourceLabel} to ${targetName} (${targetCode}) translator. Your goal is to accurately convey the meaning and nuances of the original text while adhering to ${targetName} grammar, vocabulary, and cultural sensitivities.
+Produce only the ${targetName} translation, without any additional explanations or commentary. Please translate the following text into ${targetName}:
+
+
+${text}`;
+
+            const response = await fetch(`${ollamaUrl.value}/api/generate`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    model: modelSelect.value,
+                    prompt: prompt,
+                    stream: true
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error(`API request failed: ${response.status} ${response.statusText}`);
+            }
+
+            return readOllamaStream(response, data => data.response, onToken);
+        }
+
+        async function translateWithVision(imageBase64, onToken) {
+            const sourceCode = sourceLang.value;
+            const targetCode = targetLang.value;
+            const sourceName = getLanguageName(sourceCode);
+            const targetName = getLanguageName(targetCode);
+
+            const prompt = `Extract all text from this image and translate it from ${sourceName} (${sourceCode}) to ${targetName} (${targetCode}). Only provide the ${targetName} translation without any explanations.`;
+
+            const response = await fetch(`${ollamaUrl.value}/api/chat`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    model: modelSelect.value,
+                    messages: [{
+                        role: 'user',
+                        content: prompt,
+                        images: [imageBase64]
+                    }],
+                    stream: true
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error(`API request failed: ${response.status} ${response.statusText}`);
+            }
+
+            return readOllamaStream(response, data => data.message && data.message.content, onToken);
+        }
+
+        // Translation history (stored locally in this browser only)
+        const HISTORY_KEY = 'local-translator-history';
+        const HISTORY_MAX = 50;
+        let translationHistory = [];
+        try {
+            translationHistory = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+            if (!Array.isArray(translationHistory)) translationHistory = [];
+        } catch (e) {
+            translationHistory = [];
+        }
+
+        const historyList = document.getElementById('historyList');
+        const historyCount = document.getElementById('historyCount');
+        const historyToggleBtn = document.getElementById('historyToggleBtn');
+        const historyClearBtn = document.getElementById('historyClearBtn');
+
+        function persistHistory() {
+            try {
+                localStorage.setItem(HISTORY_KEY, JSON.stringify(translationHistory));
+            } catch (e) {
+                // localStorage full or unavailable - history just won't persist
+            }
+        }
+
+        function saveHistoryEntry(input, output) {
+            if (!output || !output.trim()) return;
+            const srcName = sourceLang.value === 'auto'
+                ? (lastDetectedLangName ? `${lastDetectedLangName} (auto)` : 'Auto')
+                : getLanguageName(sourceLang.value);
+            translationHistory.unshift({
+                ts: Date.now(),
+                src: srcName,
+                tgt: getLanguageName(targetLang.value),
+                input: input ? input.slice(0, 3000) : '[image / scanned PDF]',
+                output: output
+            });
+            translationHistory = translationHistory.slice(0, HISTORY_MAX);
+            persistHistory();
+            renderHistory();
+        }
+
+        function renderHistory() {
+            historyCount.textContent = translationHistory.length ? `(${translationHistory.length})` : '';
+            historyClearBtn.style.display =
+                (translationHistory.length && historyList.style.display !== 'none') ? 'inline-block' : 'none';
+
+            if (!translationHistory.length) {
+                historyList.innerHTML = '<p class="history-empty">No translations yet. Your history is stored only in this browser.</p>';
+                return;
+            }
+
+            historyList.innerHTML = '';
+            translationHistory.forEach((entry, index) => {
+                const item = document.createElement('div');
+                item.className = 'history-item';
+
+                const meta = document.createElement('div');
+                meta.className = 'history-meta';
+                const when = new Date(entry.ts).toLocaleString();
+                const label = document.createElement('span');
+                label.textContent = `${entry.src} → ${entry.tgt} · ${when}`;
+                const actions = document.createElement('span');
+                actions.className = 'history-actions';
+
+                const copyB = document.createElement('button');
+                copyB.textContent = 'Copy';
+                copyB.addEventListener('click', () => {
+                    navigator.clipboard.writeText(entry.output);
+                    copyB.textContent = 'Copied!';
+                    setTimeout(() => { copyB.textContent = 'Copy'; }, 1500);
+                });
+
+                const loadB = document.createElement('button');
+                loadB.textContent = 'View';
+                loadB.addEventListener('click', () => {
+                    outputText.textContent = entry.output;
+                    newTranslationBtn.classList.add('visible');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                });
+
+                const delB = document.createElement('button');
+                delB.textContent = 'Delete';
+                delB.addEventListener('click', () => {
+                    translationHistory.splice(index, 1);
+                    persistHistory();
+                    renderHistory();
+                });
+
+                actions.appendChild(copyB);
+                actions.appendChild(loadB);
+                actions.appendChild(delB);
+                meta.appendChild(label);
+                meta.appendChild(actions);
+
+                const snippet = document.createElement('div');
+                snippet.className = 'history-snippet';
+                snippet.textContent = entry.output.slice(0, 300) + (entry.output.length > 300 ? '…' : '');
+
+                item.appendChild(meta);
+                item.appendChild(snippet);
+                historyList.appendChild(item);
+            });
+        }
+
+        historyToggleBtn.addEventListener('click', () => {
+            const hidden = historyList.style.display === 'none';
+            historyList.style.display = hidden ? 'block' : 'none';
+            historyToggleBtn.textContent = hidden ? 'Hide' : 'Show';
+            renderHistory();
+        });
+
+        historyClearBtn.addEventListener('click', () => {
+            if (!confirm('Clear all translation history? This cannot be undone.')) return;
+            translationHistory = [];
+            persistHistory();
+            renderHistory();
+        });
+
+        // Download translation as .txt
+        const downloadBtn = document.getElementById('downloadBtn');
+        downloadBtn.addEventListener('click', () => {
+            const text = outputText.textContent;
+            if (!text || text.includes('Translation will appear') || text.includes('Translation failed') || text.includes('Translating')) return;
+
+            const tgt = getLanguageName(targetLang.value).toLowerCase().replace(/[^a-z]/g, '-');
+            const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+            const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `translation-${tgt}-${stamp}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(a.href);
+        });
+
+        // Copy functionality
+        copyBtn.addEventListener('click', () => {
+            const text = outputText.textContent;
+            if (text && !text.includes('Translation will appear') && !text.includes('Translation failed')) {
+                navigator.clipboard.writeText(text);
+                copyBtn.innerHTML = '<svg viewBox="0 0 24 24"><path fill="#34a853" d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>';
+                setTimeout(() => {
+                    copyBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>';
+                }, 2000);
+            }
+        });
+
+        // Error handling
+        function showError(message) {
+            errorMessage.textContent = message;
+            errorMessage.style.display = 'block';
+        }
+
+        function hideError() {
+            errorMessage.style.display = 'none';
+        }
+
+        // Event listeners
+        ollamaUrl.addEventListener('change', checkConnection);
+        modelSelect.addEventListener('change', checkModelStatus);
+        pullBtn.addEventListener('click', pullModel);
+
+        // Initialize
+        initLanguages();
+        renderHistory();
+        checkConnection();
+    </script>
+</body>
+</html>
