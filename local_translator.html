@@ -4599,7 +4599,7 @@
                     throw new Error('TranslateGemma requires a source language. Select it explicitly if automatic detection failed.');
                 }
                 prompt = `You are a professional ${L.srcName} (${L.srcCode}) to ${L.tgtName} (${L.tgtCode}) translator. Your goal is to accurately convey the meaning and nuances of the original ${L.srcName} text while adhering to ${L.tgtName} grammar, vocabulary, and cultural sensitivities.
-Produce only the ${L.tgtName} translation, without any additional explanations or commentary. Please translate the following ${L.srcName} text into ${L.tgtName}:\n\n\n${text}`;
+Produce only the ${L.tgtName} translation, without any additional explanations or commentary. Please translate the following ${L.srcName} text into ${L.tgtName}:\n\n\n${md ? MD_RULE + '\n\n' : ''}${text}`;
             } else {
                 const instruction = L.srcName
                     ? `Translate the following text from ${L.srcName} (${L.srcCode}) into ${L.tgtName} (${L.tgtCode}):`
