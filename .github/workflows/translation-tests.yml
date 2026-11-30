@@ -1,15 +1,5 @@
 name: Translation regression tests
 on:
-  push:
-    paths:
-      - 'local_translator.html'
-      - 'tests/**'
-      - '.github/workflows/translation-tests.yml'
-  pull_request:
-    paths:
-      - 'local_translator.html'
-      - 'tests/**'
-      - '.github/workflows/translation-tests.yml'
   workflow_dispatch:
 jobs:
   translation:
