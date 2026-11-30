@@ -1,0 +1,6 @@
+# Local model weights and inference binaries
+modelos/**/*.gguf
+modelos/**/*.ggml
+modelos/**/*.safetensors
+llama.cpp/
+*.log
