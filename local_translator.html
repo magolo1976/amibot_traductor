@@ -4536,81 +4536,34 @@
         // Split long text into translation-sized chunks (paragraph/sentence boundaries,
         // or Markdown-block boundaries that never cut a fenced code block in half)
         function chunkText(text, maxLen = 3000, md = false) {
-            if (text.length <= maxLen) return [text];
-            if (md) return chunkMarkdown(text, maxLen);
-
+            if (!Number.isInteger(maxLen) || maxLen < 2) throw new Error('Invalid chunk size');
+            if (!text) return [];
             const chunks = [];
-            let current = '';
-            const paragraphs = text.split(/\n\s*\n/);
-
-            const push = () => {
-                if (current.trim()) chunks.push(current.trim());
-                current = '';
-            };
-
-            for (const para of paragraphs) {
-                if (para.length > maxLen) {
-                    // Paragraph itself too long - split on sentences
-                    const sentences = para.match(/[^.!?]+[.!?]+["')\]]*\s*|.+$/g) || [para];
-                    for (const sentence of sentences) {
-                        if (sentence.length > maxLen) {
-                            // Single sentence longer than the limit - hard-split so no chunk exceeds maxLen
-                            push();
-                            for (let i = 0; i < sentence.length; i += maxLen) {
-                                chunks.push(sentence.slice(i, i + maxLen));
-                            }
-                            continue;
-                        }
-                        if ((current + sentence).length > maxLen) push();
-                        current += sentence;
-                    }
-                    current += '\n\n';
-                } else {
-                    if ((current + para).length > maxLen) push();
-                    current += para + '\n\n';
+            let start = 0;
+            while (start < text.length) {
+                let end = Math.min(start + maxLen, text.length);
+                if (end < text.length) {
+                    const window = text.slice(start, end);
+                    const candidates = [
+                        window.lastIndexOf('\n\n') + 2,
+                        window.lastIndexOf('\n') + 1,
+                        Math.max(window.lastIndexOf('. ') + 2, window.lastIndexOf('! ') + 2, window.lastIndexOf('? ') + 2),
+                        window.lastIndexOf(' ') + 1
+                    ];
+                    const preferred = candidates.find(n => n >= Math.floor(maxLen * 0.4) && n <= maxLen);
+                    if (preferred) end = start + preferred;
+                    // Avoid splitting a Unicode surrogate pair.
+                    if (end < text.length && /[\uD800-\uDBFF]/.test(text.charAt(end - 1))) end--;
                 }
+                if (end <= start) throw new Error('Cannot safely split text');
+                chunks.push(text.slice(start, end));
+                start = end;
             }
-            push();
             return chunks;
         }
 
         function chunkMarkdown(text, maxLen) {
-            const blocks = [];
-            let cur = [];
-            let fence = false;
-            for (const ln of text.split('\n')) {
-                if (/^\s{0,3}(```|~~~)/.test(ln)) fence = !fence;
-                if (!fence && ln.trim() === '') {
-                    if (cur.length) { blocks.push(cur.join('\n')); cur = []; }
-                } else {
-                    cur.push(ln);
-                }
-            }
-            if (cur.length) blocks.push(cur.join('\n'));
-
-            const chunks = [];
-            let current = '';
-            const push = () => { if (current.trim()) chunks.push(current.trim()); current = ''; };
-            for (const b of blocks) {
-                if (b.length > maxLen) {
-                    push();
-                    let piece = '';
-                    let f = false;
-                    for (const ln of b.split('\n')) {
-                        if (/^\s{0,3}(```|~~~)/.test(ln)) f = !f;
-                        if (!f && (piece + ln).length > maxLen) { chunks.push(piece.trim()); piece = ''; }
-                        piece += ln + '\n';
-                    }
-                    if (piece.trim()) chunks.push(piece.trim());
-                    continue;
-                }
-                // Start a new chunk at headings once the current one is reasonably full
-                if (/^\s{0,3}#{1,6} /.test(b) && current.length > maxLen * 0.4) push();
-                if ((current + '\n\n' + b).length > maxLen) push();
-                current += (current ? '\n\n' : '') + b;
-            }
-            push();
-            return chunks;
+            return chunkText(text, maxLen, false);
         }
 
         function looksMarkdown(t) {
