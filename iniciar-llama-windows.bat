@@ -25,6 +25,11 @@ if not defined LLAMA_SERVER_EXE (
   for /f "delims=" %%F in ('where llama-server.exe 2^>nul') do if not defined LLAMA_SERVER_EXE set "LLAMA_SERVER_EXE=%%F"
 )
 if not defined LLAMA_SERVER_EXE (
+  echo Instalando llama.cpp oficial para Windows x64 CPU...
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%tools\instalar-llama-windows.ps1"
+  if exist "%ROOT%llama.cpp\llama-server.exe" set "LLAMA_SERVER_EXE=%ROOT%llama.cpp\llama-server.exe"
+)
+if not defined LLAMA_SERVER_EXE (
   echo ERROR: No se encuentra llama-server.exe.
   echo Coloca el ejecutable y sus DLL en llama.cpp\, o establece LLAMA_SERVER_EXE.
   echo Descarga oficial: https://github.com/ggml-org/llama.cpp/releases
@@ -38,5 +43,5 @@ echo Modelo: "%MODEL%"
 echo Motor: "%LLAMA_SERVER_EXE%"
 echo Servidor: http://127.0.0.1:8080
 echo Deja esta ventana abierta mientras traduces.
-"%LLAMA_SERVER_EXE%" -m "%MODEL%" --host 127.0.0.1 --port 8080 --alias translategemma-4b
+"%LLAMA_SERVER_EXE%" -m "%MODEL%" --host 127.0.0.1 --port 8080 --cors --alias translategemma-4b
 exit /b %ERRORLEVEL%
