@@ -1,0 +1,24 @@
+name: Translation regression tests
+on:
+  push:
+    paths:
+      - 'local_translator.html'
+      - 'tests/**'
+      - '.github/workflows/translation-tests.yml'
+  pull_request:
+    paths:
+      - 'local_translator.html'
+      - 'tests/**'
+      - '.github/workflows/translation-tests.yml'
+  workflow_dispatch:
+jobs:
+  translation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run translation regression tests
+        run: node --test tests/translation_prompt.test.cjs
