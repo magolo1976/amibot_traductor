@@ -2303,8 +2303,42 @@
             }
         }
         .voice-controls { display:flex; align-items:center; gap:9px; flex-wrap:wrap; padding:9px 0; font-size:.82em; color:var(--ink-soft); }
-        .voice-controls button { border:1px solid var(--line); border-radius:8px; padding:7px 11px; background:var(--card); color:var(--ink); cursor:pointer; }
+        .voice-controls button { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--line); border-radius:8px; padding:7px 11px; background:var(--card); color:var(--ink); cursor:pointer; }
+        .voice-controls button:disabled { opacity: 0.45; cursor: not-allowed; }
         .voice-controls button[aria-pressed="true"] { background:var(--slate-tint); border-color:var(--accent); }
+        .voice-icon-combo { display:inline-flex; align-items:center; gap:2px; }
+        .voice-play-icon { width:11px; height:11px; fill:currentColor; flex-shrink:0; }
+        .voice-live-wrap { position:relative; display:inline-flex; }
+        .voice-live-menu {
+            position:absolute;
+            left:0;
+            bottom:calc(100% + 6px);
+            z-index:1200;
+            min-width:190px;
+            background:var(--card);
+            border:1px solid var(--line);
+            border-radius:10px;
+            box-shadow:var(--shadow-2);
+            padding:5px;
+            display:flex;
+            flex-direction:column;
+            gap:3px;
+        }
+        .voice-live-menu[hidden] { display:none; }
+        .voice-controls .voice-live-opt {
+            width:100%;
+            justify-content:flex-start;
+            border:none;
+            background:none;
+            padding:8px 10px;
+            border-radius:7px;
+            font-size:0.95em;
+            text-align:left;
+        }
+        .voice-controls .voice-live-opt:hover {
+            background:var(--slate-tint);
+            color:var(--accent);
+        }
 .model-wait-spinner{display:none;width:12px;height:12px;border:2px solid rgba(202,145,16,.22);border-top-color:#e4ad27;border-radius:50%;animation:modelWaitSpin .8s linear infinite;flex-shrink:0}@keyframes modelWaitSpin{to{transform:rotate(360deg)}}
     </style>
 </head>
@@ -2407,7 +2441,7 @@
 
                     <div id="textInputContainer" style="display: none;">
                         <textarea id="textInput" class="text-input" placeholder="Type or paste text here to translate..."></textarea>
-                        <div class="voice-controls"><button type="button" id="voiceListenBtn" aria-pressed="false">👄 Dictate</button><span id="voiceListenStatus" role="status" aria-live="polite">Microphone off</span></div>
+                        <div class="voice-controls"><button type="button" id="voiceListenBtn" aria-pressed="false">👄 Dictate</button><div class="voice-live-wrap"><button type="button" id="voiceLiveBtn" aria-pressed="false" aria-haspopup="menu" aria-expanded="false" title="Dictate with simultaneous live translation"><span class="voice-icon-combo" aria-hidden="true">👄<svg class="voice-play-icon" viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg></span> Live dictate</button><div class="voice-live-menu" id="voiceLiveMenu" role="menu" hidden><button type="button" class="voice-live-opt" role="menuitem" data-live-source="mic">🎤 Micrófono</button><button type="button" class="voice-live-opt" role="menuitem" data-live-source="pc">🔊 Sonidos del PC</button></div></div><span id="voiceListenStatus" role="status" aria-live="polite">Microphone off</span></div>
                         <div class="char-count"><span id="charCount">0</span> characters <button type="button" class="hint" aria-label="Keyboard shortcut" data-tip="Keyboard shortcut: Ctrl+Enter (Cmd+Enter on Mac) starts the translation."><svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></svg></button></div>
                     </div>
                     <div class="md-preview" id="inputPreview" hidden></div>
@@ -2439,7 +2473,7 @@
                         </div>
                     </div>
                     <textarea id="outputText" class="output-text" placeholder="Translation will appear here..." spellcheck="false"></textarea>
-                    <div class="voice-controls"><button type="button" id="voiceSpeakBtn">👂 Read translation</button><button type="button" id="voiceStopBtn">■ Stop</button><span id="voiceSpeakStatus" role="status" aria-live="polite"></span></div>
+                    <div class="voice-controls"><button type="button" id="voiceSpeakBtn" disabled>👂 Read translation</button><button type="button" id="voiceStopBtn" disabled>■ Stop</button><span id="voiceSpeakStatus" role="status" aria-live="polite"></span></div>
                     <div class="md-preview" id="outputPreview" hidden></div>
                 </div>
             </div>
@@ -2845,7 +2879,21 @@
         const browserRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         let voiceRecognition = null;
         let voiceListening = false;
+        let voiceLiveActive = false;
         let voiceTranscriptBase = '';
+        let liveSessionId = 0;
+        let liveCommittedOutput = '';
+        let liveCommittedWordCount = 0;
+        let liveLatestAllText = '';
+        let liveLatestFinalText = '';
+        let liveQueue = [];
+        let liveInFlight = false;
+        let livePauseTimer = null;
+        let liveAbort = null;
+        let livePcAbort = null;
+        let liveSourceMode = null; // null | 'mic' | 'pc'
+        let liveRecLang = '';
+        const LIVE_BTN_LABEL = '<span class="voice-icon-combo" aria-hidden="true">👄<svg class="voice-play-icon" viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z"/></svg></span> Live dictate';
         function voiceLocale(codeOrName) {
             if (!codeOrName || codeOrName === 'auto') return navigator.language || 'es-ES';
             let raw = String(codeOrName).trim();
@@ -2861,21 +2909,240 @@
             const rep = LANG_FLAG[base];
             return rep ? `${base}-${rep.toUpperCase()}` : base;
         }
-        function setListening(active, message) {
+        const browserSpeech = window.speechSynthesis;
+        let cachedVoices = browserSpeech ? browserSpeech.getVoices() : [];
+        let speechRunId = 0;
+        let voiceSpeaking = false;
+        if (browserSpeech) {
+            const refreshVoices = () => { cachedVoices = browserSpeech.getVoices(); };
+            refreshVoices();
+            browserSpeech.addEventListener?.('voiceschanged', refreshVoices);
+        }
+        function syncVoiceControls() {
+            const listenBtn = document.getElementById('voiceListenBtn');
+            const liveBtn = document.getElementById('voiceLiveBtn');
+            const speakBtn = document.getElementById('voiceSpeakBtn');
+            const stopBtn = document.getElementById('voiceStopBtn');
+            const status = document.getElementById('voiceSpeakStatus');
+            const outEl = document.getElementById('outputText');
+            const hasOutput = !!(outEl && outEl.value.trim());
+            const liveBusy = voiceLiveActive || liveInFlight || liveQueue.length > 0;
+            if (listenBtn) listenBtn.disabled = voiceLiveActive || !!currentAbort;
+            if (liveBtn) liveBtn.disabled = (voiceListening && !voiceLiveActive) || !!currentAbort;
+            if (speakBtn) speakBtn.disabled = !hasOutput || voiceSpeaking || !!currentAbort || liveBusy;
+            if (stopBtn) stopBtn.disabled = !voiceSpeaking;
+            if (status && !hasOutput && !voiceSpeaking) status.textContent = '';
+        }
+        function stopSpeech(statusMessage = '') {
+            speechRunId++;
+            browserSpeech?.cancel();
+            voiceSpeaking = false;
+            const status = document.getElementById('voiceSpeakStatus');
+            if (status) status.textContent = statusMessage;
+            syncVoiceControls();
+        }
+        function clearOutput() {
+            stopSpeech('');
+            const outEl = document.getElementById('outputText');
+            const outPrev = document.getElementById('outputPreview');
+            const dlBtn = document.getElementById('downloadBtn');
+            const newBtn = document.getElementById('newTranslationBtn');
+            if (outEl) outEl.value = '';
+            lastOutput = '';
+            if (outPrev) outPrev.innerHTML = '';
+            if (dlBtn) dlBtn.disabled = true;
+            if (newBtn) newBtn.classList.remove('visible');
+            if (typeof outputPreviewOn !== 'undefined' && outputPreviewOn && typeof refreshOutputPreview === 'function') {
+                refreshOutputPreview();
+            }
+            if (typeof readerOpen !== 'undefined' && readerOpen && readerPane === 'output' && typeof renderReader === 'function') {
+                renderReader();
+            }
+            syncVoiceControls();
+        }
+        function setListening(active, message, liveMode = false) {
             voiceListening = active;
-            const button = document.getElementById('voiceListenBtn');
-            button.setAttribute('aria-pressed', String(active));
-            button.textContent = active ? '■ Stop dictation' : '👄 Dictate';
-            document.getElementById('voiceListenStatus').textContent = message || (active ? 'Listening…' : 'Microphone off');
+            voiceLiveActive = active && liveMode;
+            const listenBtn = document.getElementById('voiceListenBtn');
+            const liveBtn = document.getElementById('voiceLiveBtn');
+            if (listenBtn) {
+                listenBtn.setAttribute('aria-pressed', String(active && !liveMode));
+                listenBtn.textContent = (active && !liveMode) ? '■ Stop dictation' : '👄 Dictate';
+            }
+            if (liveBtn) {
+                liveBtn.setAttribute('aria-pressed', String(active && liveMode));
+                liveBtn.innerHTML = (active && liveMode) ? '■ Stop live' : LIVE_BTN_LABEL;
+            }
+            document.getElementById('voiceListenStatus').textContent = message || (active ? (liveMode ? 'Listening & translating…' : 'Listening…') : 'Microphone off');
+            syncVoiceControls();
+        }
+        function liveLangPair() {
+            const pair = docLangPair(activeDoc());
+            let srcName = pair.srcName;
+            let srcCode = pair.srcCode;
+            if (!srcName || !srcCode) {
+                const loc = liveRecLang || voiceLocale('auto');
+                const base = loc.split('-')[0].toLowerCase();
+                srcName = CODE_TO_LANG[loc] || CODE_TO_LANG[base] || knownLanguageName(loc) || 'Spanish';
+                const codes = LANG_MAP[srcName] || [];
+                srcCode = codes.includes(loc) ? loc : (codes[0] || base);
+            }
+            return { srcName, srcCode, tgtName: pair.tgtName, tgtCode: pair.tgtCode };
+        }
+        function paintLiveOutput(text) {
+            const outEl = document.getElementById('outputText');
+            const outPrev = document.getElementById('outputPreview');
+            if (outEl) {
+                outEl.value = text;
+                outEl.scrollTop = outEl.scrollHeight;
+            }
+            lastOutput = text;
+            if (typeof outputPreviewOn !== 'undefined' && outputPreviewOn && outPrev && typeof renderPreviewPane === 'function') {
+                renderPreviewPane(outPrev, text);
+            }
+            if (typeof readerOpen !== 'undefined' && readerOpen && readerPane === 'output' && typeof renderReader === 'function') {
+                renderReader();
+            }
+            syncVoiceControls();
+        }
+        function closeLiveMenu() {
+            const menu = document.getElementById('voiceLiveMenu');
+            const liveBtn = document.getElementById('voiceLiveBtn');
+            if (menu) menu.hidden = true;
+            if (liveBtn) liveBtn.setAttribute('aria-expanded', 'false');
+        }
+        function preserveLiveOutputControls() {
+            const hasOut = !!(document.getElementById('outputText')?.value.trim());
+            if (!hasOut) return;
+            const dlBtn = document.getElementById('downloadBtn');
+            const newBtn = document.getElementById('newTranslationBtn');
+            if (dlBtn) dlBtn.disabled = false;
+            if (newBtn) newBtn.classList.add('visible');
+        }
+        function cancelLiveTranslation() {
+            closeLiveMenu();
+            liveSessionId++;
+            if (livePauseTimer) { clearTimeout(livePauseTimer); livePauseTimer = null; }
+            if (liveAbort) { liveAbort.abort(); liveAbort = null; }
+            if (livePcAbort) { livePcAbort.abort(); livePcAbort = null; }
+            liveQueue = [];
+            liveInFlight = false;
+            liveCommittedOutput = '';
+            liveCommittedWordCount = 0;
+            liveLatestAllText = '';
+            liveLatestFinalText = '';
+            const wasActive = voiceLiveActive;
+            const prevMode = liveSourceMode;
+            liveSourceMode = null;
+            if (wasActive) {
+                if (prevMode === 'mic') voiceRecognition?.stop();
+                preserveLiveOutputControls();
+                setListening(false, 'Microphone off', false);
+            } else {
+                syncVoiceControls();
+            }
+        }
+        function commitLiveDelta(allText, finalText, sessionId, flushAll = false) {
+            if (sessionId !== liveSessionId) return;
+            liveLatestAllText = allText;
+            liveLatestFinalText = finalText;
+
+            const allWords = allText.trim() ? allText.trim().split(/\s+/) : [];
+            const finalWords = finalText.trim() ? finalText.trim().split(/\s+/) : [];
+            let targetCount = liveCommittedWordCount;
+
+            if (flushAll) {
+                targetCount = Math.max(targetCount, allWords.length);
+            } else {
+                targetCount = Math.max(targetCount, finalWords.length);
+                if (allWords.length - targetCount >= 6) {
+                    targetCount = Math.max(targetCount, allWords.length - 1);
+                }
+            }
+
+            if (targetCount > liveCommittedWordCount) {
+                const delta = allWords.slice(liveCommittedWordCount, targetCount).join(' ').trim();
+                liveCommittedWordCount = targetCount;
+                if (delta) {
+                    liveQueue.push(delta);
+                    pumpLiveTranslation(sessionId);
+                }
+            }
+
+            if (livePauseTimer) { clearTimeout(livePauseTimer); livePauseTimer = null; }
+            if (!flushAll && voiceLiveActive && allWords.length > liveCommittedWordCount) {
+                livePauseTimer = setTimeout(() => {
+                    livePauseTimer = null;
+                    if (sessionId === liveSessionId && voiceLiveActive) {
+                        commitLiveDelta(liveLatestAllText, liveLatestFinalText, sessionId, true);
+                    }
+                }, 700);
+            }
+        }
+        async function pumpLiveTranslation(sessionId) {
+            if (sessionId !== liveSessionId || liveInFlight || !liveQueue.length) return;
+            const chunk = liveQueue.splice(0).join(' ').trim();
+            if (!chunk) {
+                pumpLiveTranslation(sessionId);
+                return;
+            }
+            liveInFlight = true;
+            syncVoiceControls();
+            const ctrl = new AbortController();
+            liveAbort = ctrl;
+            let streamed = '';
+            try {
+                await translateRequest(
+                    { text: chunk, languages: liveLangPair(), model: (activeProvider() || {}).model || '', markdown: false },
+                    (msgs, stream, onTok) => chatCompletion(msgs, stream, onTok, ctrl.signal),
+                    (tok) => {
+                        if (sessionId !== liveSessionId) return;
+                        streamed += tok;
+                        const prefix = liveCommittedOutput ? liveCommittedOutput + ' ' : '';
+                        paintLiveOutput(prefix + streamed);
+                    }
+                );
+                if (sessionId === liveSessionId) {
+                    const cleanPart = streamed.trim();
+                    if (cleanPart) {
+                        liveCommittedOutput = liveCommittedOutput ? (liveCommittedOutput + ' ' + cleanPart) : cleanPart;
+                    }
+                    paintLiveOutput(liveCommittedOutput);
+                    const dlBtn = document.getElementById('downloadBtn');
+                    const newBtn = document.getElementById('newTranslationBtn');
+                    if (dlBtn) dlBtn.disabled = !liveCommittedOutput;
+                    if (newBtn && liveCommittedOutput) newBtn.classList.add('visible');
+                    markServerReached();
+                }
+            } catch (err) {
+                if (err.name !== 'AbortError' && sessionId === liveSessionId) {
+                    document.getElementById('voiceListenStatus').textContent = 'Live translation error: ' + err.message;
+                }
+            } finally {
+                if (liveAbort === ctrl) liveAbort = null;
+                if (sessionId === liveSessionId) {
+                    liveInFlight = false;
+                    if (!voiceListening && !liveQueue.length && document.getElementById('voiceListenStatus')?.textContent === 'Finishing translation…') {
+                        document.getElementById('voiceListenStatus').textContent = 'Microphone off';
+                    }
+                    syncVoiceControls();
+                    if (liveQueue.length > 0) pumpLiveTranslation(sessionId);
+                }
+            }
         }
         document.getElementById('voiceListenBtn').addEventListener('click', () => {
+            if (voiceLiveActive) return;
             if (voiceListening) { voiceRecognition?.stop(); return; }
-            if (!browserRecognition) { setListening(false, 'Speech recognition unavailable in this browser'); return; }
+            if (!browserRecognition) { setListening(false, 'Speech recognition unavailable in this browser', false); return; }
+            stopSpeech('');
+            cancelLiveTranslation();
             if (document.getElementById('textInputContainer').style.display === 'none') {
                 document.getElementById('typeInsteadBtn')?.click();
             }
             const input = document.getElementById('textInput');
-            voiceTranscriptBase = input.value.trimEnd();
+            voiceTranscriptBase = '';
+            input.value = '';
+            input.dispatchEvent(new Event('input', { bubbles:true }));
             try {
                 voiceRecognition = new browserRecognition();
                 const pair = docLangPair(activeDoc());
@@ -2892,20 +3159,194 @@
                     input.value = [voiceTranscriptBase, finalText.trim(), interimText.trim()].filter(Boolean).join(' ');
                     input.dispatchEvent(new Event('input', { bubbles:true }));
                 };
-                voiceRecognition.onerror = event => setListening(false, 'Microphone: ' + event.error);
-                voiceRecognition.onend = () => setListening(false);
+                voiceRecognition.onerror = event => setListening(false, 'Microphone: ' + event.error, false);
+                voiceRecognition.onend = () => setListening(false, undefined, false);
                 voiceRecognition.start();
-                setListening(true);
-            } catch (err) { setListening(false, 'Could not start microphone: ' + err.message); }
+                setListening(true, undefined, false);
+            } catch (err) { setListening(false, 'Could not start microphone: ' + err.message, false); }
         });
-        const browserSpeech = window.speechSynthesis;
-        let cachedVoices = browserSpeech ? browserSpeech.getVoices() : [];
-        let speechRunId = 0;
-        if (browserSpeech) {
-            const refreshVoices = () => { cachedVoices = browserSpeech.getVoices(); };
-            refreshVoices();
-            browserSpeech.addEventListener?.('voiceschanged', refreshVoices);
+        function prepareLiveInputSession() {
+            stopSpeech('');
+            cancelLiveTranslation();
+            if (document.getElementById('textInputContainer').style.display === 'none') {
+                document.getElementById('typeInsteadBtn')?.click();
+            }
+            const input = document.getElementById('textInput');
+            voiceTranscriptBase = '';
+            input.value = '';
+            input.dispatchEvent(new Event('input', { bubbles:true }));
+            const sessionId = ++liveSessionId;
+            liveCommittedOutput = '';
+            liveCommittedWordCount = 0;
+            liveLatestAllText = '';
+            liveLatestFinalText = '';
+            liveQueue = [];
+            return { input, sessionId };
         }
+        function startLiveMicDictation() {
+            if (!browserRecognition) { setListening(false, 'Speech recognition unavailable in this browser', false); return; }
+            if (!(activeProvider() || {}).model) {
+                setListening(false, 'Connect to local server before live translation', false);
+                return;
+            }
+            const { input, sessionId } = prepareLiveInputSession();
+            liveSourceMode = 'mic';
+            try {
+                voiceRecognition = new browserRecognition();
+                const pair = docLangPair(activeDoc());
+                liveRecLang = voiceLocale(pair.srcCode || document.getElementById('sourceLang').value);
+                voiceRecognition.lang = liveRecLang;
+                voiceRecognition.continuous = true;
+                voiceRecognition.interimResults = true;
+                voiceRecognition.onresult = event => {
+                    if (sessionId !== liveSessionId) return;
+                    let finalText = '', interimText = '';
+                    for (let i = 0; i < event.results.length; i++) {
+                        const phrase = event.results[i][0]?.transcript || '';
+                        if (event.results[i].isFinal) finalText += phrase + ' ';
+                        else interimText += phrase;
+                    }
+                    const allText = [voiceTranscriptBase, finalText.trim(), interimText.trim()].filter(Boolean).join(' ');
+                    input.value = allText;
+                    input.dispatchEvent(new Event('input', { bubbles:true }));
+                    commitLiveDelta(allText, finalText.trim(), sessionId, false);
+                };
+                voiceRecognition.onerror = event => {
+                    liveSourceMode = null;
+                    setListening(false, 'Microphone: ' + event.error, false);
+                };
+                voiceRecognition.onend = () => {
+                    liveSourceMode = null;
+                    if (livePauseTimer) { clearTimeout(livePauseTimer); livePauseTimer = null; }
+                    if (sessionId === liveSessionId) {
+                        liveSessionId++;
+                        if (liveAbort) { liveAbort.abort(); liveAbort = null; }
+                        liveQueue = [];
+                        liveInFlight = false;
+                        preserveLiveOutputControls();
+                        setListening(false, 'Microphone off', false);
+                    } else if (voiceLiveActive) {
+                        setListening(false, 'Microphone off', false);
+                    }
+                };
+                voiceRecognition.start();
+                setListening(true, undefined, true);
+            } catch (err) {
+                liveSourceMode = null;
+                setListening(false, 'Could not start microphone: ' + err.message, false);
+            }
+        }
+        async function startLivePcDictation() {
+            const base = getBaseUrl();
+            if (!base || !(activeProvider() || {}).model) {
+                setListening(false, 'Connect to local server before live PC audio translation', false);
+                return;
+            }
+            const { input, sessionId } = prepareLiveInputSession();
+            liveSourceMode = 'pc';
+            const pcCtrl = new AbortController();
+            livePcAbort = pcCtrl;
+            const pair = docLangPair(activeDoc());
+            liveRecLang = voiceLocale(pair.srcCode || document.getElementById('sourceLang').value);
+            const reqLang = (pair.srcCode ? pair.srcCode.split('-')[0].toLowerCase() : 'auto');
+            setListening(true, 'Starting PC audio capture…', true);
+
+            let pcTranscript = '';
+            let hadPcError = false;
+            try {
+                const origin = new URL(base).origin;
+                const response = await fetch(`${origin}/v1/audio/live-pc?lang=${encodeURIComponent(reqLang)}`, {
+                    headers: apiHeaders(),
+                    signal: pcCtrl.signal
+                });
+                if (!response.ok) {
+                    throw new Error(await extractApiError(response));
+                }
+                await forEachSSEDataLine(response, (payload) => {
+                    if (sessionId !== liveSessionId) return;
+                    if (!payload || payload === '[DONE]') return;
+                    let data;
+                    try { data = JSON.parse(payload); } catch (e) { return; }
+                    if (data.type === 'ready') {
+                        setListening(true, 'Listening to PC audio & translating…', true);
+                    } else if (data.type === 'error') {
+                        hadPcError = true;
+                        setListening(true, 'PC audio error: ' + (data.error || 'unknown'), true);
+                        pcCtrl.abort();
+                    } else if (data.type === 'transcript' && data.text) {
+                        if (data.lang && sourceLang.value === 'auto' && !(activeDoc()?.srcLang)) {
+                            liveRecLang = voiceLocale(data.lang);
+                        }
+                        const seg = String(data.text).trim();
+                        if (seg) {
+                            pcTranscript = pcTranscript ? (pcTranscript + ' ' + seg) : seg;
+                            input.value = pcTranscript;
+                            input.dispatchEvent(new Event('input', { bubbles:true }));
+                            commitLiveDelta(pcTranscript, pcTranscript, sessionId, false);
+                        }
+                    }
+                });
+            } catch (err) {
+                if (err.name !== 'AbortError' && sessionId === liveSessionId) {
+                    hadPcError = true;
+                    document.getElementById('voiceListenStatus').textContent = 'PC audio error: ' + err.message;
+                }
+            } finally {
+                if (livePcAbort === pcCtrl) livePcAbort = null;
+                if (livePauseTimer) { clearTimeout(livePauseTimer); livePauseTimer = null; }
+                liveSourceMode = null;
+                if (sessionId === liveSessionId) {
+                    liveSessionId++;
+                    if (liveAbort) { liveAbort.abort(); liveAbort = null; }
+                    liveQueue = [];
+                    liveInFlight = false;
+                    preserveLiveOutputControls();
+                    if (!hadPcError) {
+                        setListening(false, 'Microphone off', false);
+                    } else {
+                        voiceListening = false;
+                        voiceLiveActive = false;
+                        const liveBtn = document.getElementById('voiceLiveBtn');
+                        if (liveBtn) {
+                            liveBtn.setAttribute('aria-pressed', 'false');
+                            liveBtn.innerHTML = LIVE_BTN_LABEL;
+                        }
+                        syncVoiceControls();
+                    }
+                }
+            }
+        }
+        document.getElementById('voiceLiveBtn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (voiceLiveActive) {
+                cancelLiveTranslation();
+                return;
+            }
+            if (voiceListening) return;
+            const menu = document.getElementById('voiceLiveMenu');
+            const liveBtn = document.getElementById('voiceLiveBtn');
+            if (!menu) return;
+            const open = menu.hidden;
+            menu.hidden = !open;
+            if (liveBtn) liveBtn.setAttribute('aria-expanded', String(open));
+        });
+        document.getElementById('voiceLiveMenu')?.addEventListener('click', (e) => {
+            const opt = e.target.closest('button[data-live-source]');
+            if (!opt) return;
+            e.stopPropagation();
+            closeLiveMenu();
+            const mode = opt.dataset.liveSource;
+            if (mode === 'pc') startLivePcDictation();
+            else startLiveMicDictation();
+        });
+        document.addEventListener('click', (e) => {
+            const menu = document.getElementById('voiceLiveMenu');
+            if (!menu || menu.hidden) return;
+            if (!e.target.closest('.voice-live-wrap')) closeLiveMenu();
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeLiveMenu();
+        });
         function pickVoiceForLocale(locale) {
             const voices = (browserSpeech && browserSpeech.getVoices().length) ? browserSpeech.getVoices() : cachedVoices;
             if (!voices || !voices.length) return null;
@@ -2930,10 +3371,12 @@
         document.getElementById('voiceSpeakBtn').addEventListener('click', () => {
             const text = document.getElementById('outputText').value.trim();
             const status = document.getElementById('voiceSpeakStatus');
-            if (!text) { status.textContent = 'No translated text to read'; return; }
+            if (!text || voiceSpeaking || currentAbort) { syncVoiceControls(); return; }
             if (!browserSpeech || !window.SpeechSynthesisUtterance) { status.textContent = 'Speech playback unavailable'; return; }
             const runId = ++speechRunId;
             browserSpeech.cancel();
+            voiceSpeaking = true;
+            syncVoiceControls();
             const pair = docLangPair(activeDoc());
             const locale = voiceLocale(pair.tgtCode || document.getElementById('targetLang').value);
             const voices = browserSpeech.getVoices().length ? browserSpeech.getVoices() : cachedVoices;
@@ -2942,7 +3385,11 @@
             let idx = 0;
             const speakNext = () => {
                 if (runId !== speechRunId || idx >= chunks.length) {
-                    if (runId === speechRunId) status.textContent = 'Finished';
+                    if (runId === speechRunId) {
+                        voiceSpeaking = false;
+                        status.textContent = 'Finished';
+                        syncVoiceControls();
+                    }
                     return;
                 }
                 const utterance = new SpeechSynthesisUtterance(chunks[idx++]);
@@ -2955,7 +3402,13 @@
                     else status.textContent = `Reading (${locale})…`;
                 };
                 utterance.onend = () => { if (runId === speechRunId) speakNext(); };
-                utterance.onerror = () => { if (runId === speechRunId) status.textContent = 'Playback failed'; };
+                utterance.onerror = () => {
+                    if (runId === speechRunId) {
+                        voiceSpeaking = false;
+                        status.textContent = 'Playback failed';
+                        syncVoiceControls();
+                    }
+                };
                 browserSpeech.speak(utterance);
             };
             if (voices.length > 0 && !voice) {
@@ -2964,9 +3417,8 @@
             speakNext();
         });
         document.getElementById('voiceStopBtn').addEventListener('click', () => {
-            speechRunId++;
-            browserSpeech?.cancel();
-            document.getElementById('voiceSpeakStatus').textContent = 'Stopped';
+            if (!voiceSpeaking) { syncVoiceControls(); return; }
+            stopSpeech('Stopped');
         });
 
         // DOM Elements
@@ -3081,7 +3533,7 @@
 
             // Set defaults
             sourceLang.value = 'auto';   // detection by default; pick a language to override it
-            targetLang.value = 'Welsh'; // Welsh as default target
+            targetLang.value = 'English'; // English as default target
             syncCodeSelects();
         }
 
@@ -3997,6 +4449,8 @@
             fileInput.value = '';
             renderDocList();
             updateTranslateBtnLabel();
+            cancelLiveTranslation();
+            clearOutput();
         }
 
         function updateTranslateBtnLabel() {
@@ -4278,13 +4732,29 @@
             currentText = textInput.value;
             charCount.textContent = currentText.length;
             const ad = activeDoc();
-            if (ad && !ad.imageBase64 && !ad.pdfPages) ad.text = currentText;
+            if (ad && !ad.imageBase64 && !ad.pdfPages) {
+                ad.text = currentText;
+                if (!currentText.trim()) {
+                    ad.output = '';
+                    ad.translated = false;
+                    ad.status = 'ready';
+                    renderDocList();
+                }
+            }
+            if (!currentText.trim()) {
+                clearOutput();
+            }
             if (inputRender) refreshInputPreview();
 
             if (!docs.length && currentText.length > 0) {
                 dropZone.style.display = 'none';
                 textInputContainer.style.display = '';
             }
+        });
+
+        outputText.addEventListener('input', () => {
+            if (!outputText.value.trim() && voiceSpeaking) stopSpeech('');
+            syncVoiceControls();
         });
 
         dropZone.addEventListener('dblclick', () => {
@@ -4496,6 +4966,9 @@
             // Allow failed documents to be retried; a previous error must not silently skip them.
             const queue = docs.slice();
 
+            if (voiceListening) voiceRecognition?.stop();
+            cancelLiveTranslation();
+            stopSpeech('');
             currentAbort = new AbortController();
             batchCancelRequested = false;
             cancelBtn.classList.add('visible');
@@ -4505,6 +4978,7 @@
             lastOutput = '';
             downloadBtn.disabled = true;
             downloadBtn.title = 'Translation in progress';
+            syncVoiceControls();
             hideError();
 
             const estOut = queue.reduce((a, d) => a + (d.imageBase64 ? 1500 : d.pdfPages ? 1500 * d.pdfPages.length : (d.text || '').length), 0);
@@ -4632,6 +5106,7 @@
                 cancelBtn.classList.remove('visible');
                 translateBtn.disabled = false;
                 updateTranslateBtnLabel();
+                syncVoiceControls();
             }
         });
 
@@ -4649,10 +5124,8 @@
         newTranslationBtn.addEventListener('click', () => {
             // Reset everything: document queue, panes, preview modes, progress
             clearDocs();
-            lastOutput = '';
-            outputText.value = '';
+            clearOutput();
             hideProgress();
-            newTranslationBtn.classList.remove('visible');
             hideError();
             inputRender = false;
             outputPreviewOn = false;
@@ -4724,7 +5197,7 @@
         }
 
         // Call the OpenAI-compatible /chat/completions endpoint (streaming or not)
-        async function chatCompletion(messages, stream, onToken) {
+        async function chatCompletion(messages, stream, onToken, abortSignal) {
             const base = getBaseUrl();
             const body = {
                 model: (activeProvider() || {}).model || '',
@@ -4737,7 +5210,7 @@
                 method: 'POST',
                 headers: apiHeaders(),
                 body: JSON.stringify(body),
-                signal: currentAbort ? currentAbort.signal : undefined
+                signal: abortSignal || (currentAbort ? currentAbort.signal : undefined)
             });
 
             if (!response.ok) {
@@ -6756,6 +7229,7 @@ Produce only the ${L.tgtName} translation, without any additional explanations o
             }
         }
         document.getElementById("retryLocalServerBtn").addEventListener("click", () => { localReady = false; pollLocalModel(); });
+        syncVoiceControls();
         showLocalLoading("Esperando servidor local...");
         pollLocalModel();
         setInterval(pollLocalModel, 2000);

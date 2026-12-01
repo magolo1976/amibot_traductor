@@ -14,7 +14,7 @@ else()
 endif()
 
 include_directories("${BIN_DIR}")
-add_compile_definitions(LLM_COMMS_USE_SHARED)
+add_compile_definitions(LLM_COMMS_USE_SHARED STT_WHISPER_USE_SHARED)
 
 add_executable(traductor-server
     src/main.cpp
@@ -23,7 +23,9 @@ add_executable(traductor-server
 if (WIN32)
     target_link_libraries(traductor-server PRIVATE
         "${BIN_DIR}/llm_comms.lib"
+        "${BIN_DIR}/stt_whisper.lib"
         ws2_32
+        ole32
     )
 else()
     find_package(Threads REQUIRED)

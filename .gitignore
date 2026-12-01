@@ -1,6 +1,7 @@
 # Local model weights and inference binaries
 modelos/**/*.gguf
 modelos/**/*.ggml
+modelos/**/*.bin
 modelos/**/*.safetensors
 llama.cpp/
 engine/*/build/

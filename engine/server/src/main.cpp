@@ -1,9 +1,11 @@
 #include "llm_comms.h"
+#include "stt_whisper.h"
 
 #include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -28,6 +30,10 @@
     #include <winsock2.h>
     #include <ws2tcpip.h>
     #include <windows.h>
+    #include <objbase.h>
+    #include <mmdeviceapi.h>
+    #include <audioclient.h>
+    #include <ksmedia.h>
     typedef SOCKET socket_t;
     #define INVALID_SOCK INVALID_SOCKET
     #define CLOSE_SOCK(s) closesocket(s)
@@ -346,6 +352,12 @@ struct ServerContext {
     std::string load_error;
     int n_ctx = 4096;
     int n_threads = 0;
+
+    stt_whisper_handle stt = nullptr;
+    std::mutex stt_mutex;
+    std::atomic<bool> stt_ready{ false };
+    std::string stt_model_path;
+    std::atomic<uint64_t> active_pc_session{ 0 };
 };
 
 std::string get_executable_dir() {
@@ -378,6 +390,35 @@ std::string auto_discover_model() {
             std::sort(found.begin(), found.end());
             for (const auto& p : found) {
                 if (to_lower(p).find("translategemma") != std::string::npos) return p;
+            }
+            return found.front();
+        }
+    }
+    return "";
+}
+
+std::string auto_discover_stt_model() {
+    std::vector<fs::path> roots = {
+        fs::current_path() / "modelos",
+        fs::path(get_executable_dir()) / "modelos",
+        fs::path(get_executable_dir()) / ".." / ".." / "modelos"
+    };
+    for (const auto& root : roots) {
+        std::error_code ec;
+        if (!fs::exists(root, ec) || !fs::is_directory(root, ec)) continue;
+        std::vector<std::string> found;
+        for (const auto& entry : fs::recursive_directory_iterator(root, ec)) {
+            if (entry.is_regular_file(ec) && to_lower(entry.path().extension().string()) == ".bin") {
+                found.push_back(fs::absolute(entry.path()).string());
+            }
+        }
+        if (!found.empty()) {
+            std::sort(found.begin(), found.end());
+            for (const auto& p : found) {
+                if (to_lower(p).find("ggml-base") != std::string::npos) return p;
+            }
+            for (const auto& p : found) {
+                if (to_lower(p).find("ggml-") != std::string::npos) return p;
             }
             return found.front();
         }
@@ -473,10 +514,26 @@ bool send_str(socket_t sock, const std::string& s) {
 struct HttpRequest {
     std::string method;
     std::string path;
+    std::string query;
     std::map<std::string, std::string> headers;
     std::string body;
     bool valid = false;
 };
+
+std::string query_param(const std::string& query, const std::string& key, const std::string& def = "") {
+    if (query.empty() || key.empty()) return def;
+    std::string pat = key + "=";
+    size_t pos = 0;
+    while ((pos = query.find(pat, pos)) != std::string::npos) {
+        if (pos == 0 || query[pos - 1] == '&') {
+            size_t start = pos + pat.size();
+            size_t end = query.find('&', start);
+            return (end == std::string::npos) ? query.substr(start) : query.substr(start, end - start);
+        }
+        pos += pat.size();
+    }
+    return def;
+}
 
 bool decode_chunked_body(const std::string& raw, std::string& out, bool& complete) {
     out.clear();
@@ -553,7 +610,13 @@ HttpRequest read_http_request(socket_t sock) {
                     req.method = to_lower(req.method);
                     for (char& c : req.method) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
                     size_t q = target.find('?');
-                    req.path = (q == std::string::npos) ? target : target.substr(0, q);
+                    if (q == std::string::npos) {
+                        req.path = target;
+                        req.query.clear();
+                    } else {
+                        req.path = target.substr(0, q);
+                        req.query = target.substr(q + 1);
+                    }
                 }
 
                 while (std::getline(hss, line)) {
@@ -658,15 +721,314 @@ void handle_client(socket_t sock, ServerContext& ctx) {
     // GET /health
     if (req.method == "GET" && req.path == "/health") {
         EngineState st = ctx.state.load();
+        const std::string stt_flag = ctx.stt_ready.load() ? "true" : "false";
         if (st == EngineState::Ready) {
-            send_http_response(sock, 200, "OK", "application/json; charset=utf-8", "{\"status\":\"ok\"}");
+            send_http_response(sock, 200, "OK", "application/json; charset=utf-8",
+                               "{\"status\":\"ok\",\"stt_ready\":" + stt_flag + "}");
         } else if (st == EngineState::Loading) {
-            send_http_response(sock, 503, "Service Unavailable", "application/json; charset=utf-8", "{\"status\":\"loading\"}");
+            send_http_response(sock, 503, "Service Unavailable", "application/json; charset=utf-8",
+                               "{\"status\":\"loading\",\"stt_ready\":" + stt_flag + "}");
         } else {
             send_http_response(sock, 500, "Internal Server Error", "application/json; charset=utf-8",
-                               "{\"status\":\"error\",\"error\":\"" + json_escape(ctx.load_error) + "\"}");
+                               "{\"status\":\"error\",\"stt_ready\":" + stt_flag + ",\"error\":\"" + json_escape(ctx.load_error) + "\"}");
         }
         return;
+    }
+
+    // GET /v1/audio/live-pc -> Captura de sonido del PC (Windows WASAPI Loopback) + Whisper STT SSE
+    if (req.method == "GET" && req.path == "/v1/audio/live-pc") {
+#ifdef _WIN32
+        if (!ctx.stt_ready.load() || !ctx.stt) {
+            send_json_error(sock, 503, "Service Unavailable", "El motor de transcripcion Whisper (STT) no esta disponible.", "server_error");
+            return;
+        }
+
+        std::string req_lang = query_param(req.query, "lang", "auto");
+        if (req_lang.empty()) req_lang = "auto";
+        {
+            size_t dash = req_lang.find('-');
+            if (dash != std::string::npos) req_lang = req_lang.substr(0, dash);
+            req_lang = to_lower(req_lang);
+        }
+
+        const uint64_t my_session = ++ctx.active_pc_session;
+
+        std::ostringstream hdr;
+        hdr << "HTTP/1.1 200 OK\r\n"
+            << "Content-Type: text/event-stream; charset=utf-8\r\n"
+            << "Cache-Control: no-cache\r\n"
+            << cors_headers()
+            << "Connection: close\r\n\r\n";
+        if (!send_str(sock, hdr.str())) {
+            return;
+        }
+
+        set_socket_timeout_ms(sock, 5000, 15000);
+
+        std::mutex pcm_mutex;
+        std::vector<float> incoming_pcm;
+        std::atomic<bool> capture_running{ true };
+        std::atomic<bool> capture_failed{ false };
+        std::string capture_error;
+
+        std::thread cap_thread([&]() {
+            HRESULT hr_com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+            const bool com_init = (hr_com == S_OK || hr_com == S_FALSE);
+
+            IMMDeviceEnumerator* enumerator = nullptr;
+            IMMDevice* device = nullptr;
+            IAudioClient* audio_client = nullptr;
+            IAudioCaptureClient* capture_client = nullptr;
+            WAVEFORMATEX* pwfx = nullptr;
+
+            auto fail_cap = [&](const std::string& msg) {
+                std::lock_guard<std::mutex> lk(pcm_mutex);
+                capture_error = msg;
+                capture_failed.store(true);
+            };
+
+            HRESULT hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                                          __uuidof(IMMDeviceEnumerator), reinterpret_cast<void**>(&enumerator));
+            if (FAILED(hr) || !enumerator) {
+                fail_cap("No se pudo crear MMDeviceEnumerator de Windows.");
+            } else {
+                hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, &device);
+                if (FAILED(hr) || !device) {
+                    fail_cap("No se encontro dispositivo de salida de audio predeterminado.");
+                } else {
+                    hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&audio_client));
+                    if (FAILED(hr) || !audio_client) {
+                        fail_cap("No se pudo activar IAudioClient para loopback.");
+                    } else {
+                        hr = audio_client->GetMixFormat(&pwfx);
+                        if (FAILED(hr) || !pwfx) {
+                            fail_cap("No se pudo obtener el formato de audio WASAPI.");
+                        } else {
+                            hr = audio_client->Initialize(
+                                AUDCLNT_SHAREMODE_SHARED,
+                                AUDCLNT_STREAMFLAGS_LOOPBACK,
+                                10000000, // 1s buffer
+                                0,
+                                pwfx,
+                                nullptr
+                            );
+                            if (FAILED(hr)) {
+                                fail_cap("No se pudo inicializar captura loopback de audio del PC.");
+                            } else {
+                                hr = audio_client->GetService(__uuidof(IAudioCaptureClient), reinterpret_cast<void**>(&capture_client));
+                                if (FAILED(hr) || !capture_client) {
+                                    fail_cap("No se pudo obtener IAudioCaptureClient.");
+                                } else {
+                                    hr = audio_client->Start();
+                                    if (FAILED(hr)) {
+                                        fail_cap("No se pudo iniciar la captura de audio del PC.");
+                                    } else {
+                                        const int channels = std::max(1, static_cast<int>(pwfx->nChannels));
+                                        const int sample_rate = std::max(8000, static_cast<int>(pwfx->nSamplesPerSec));
+                                        bool is_float = (pwfx->wFormatTag == WAVE_FORMAT_IEEE_FLOAT);
+                                        if (pwfx->wFormatTag == WAVE_FORMAT_EXTENSIBLE && pwfx->cbSize >= 22) {
+                                            const WAVEFORMATEXTENSIBLE* ext = reinterpret_cast<const WAVEFORMATEXTENSIBLE*>(pwfx);
+                                            if (IsEqualGUID(ext->SubFormat, KSDATAFORMAT_SUBTYPE_IEEE_FLOAT)) {
+                                                is_float = true;
+                                            }
+                                        }
+                                        const bool is_int16 = !is_float && (pwfx->wBitsPerSample == 16);
+                                        const double step = static_cast<double>(sample_rate) / 16000.0;
+                                        double src_pos = 0.0;
+                                        std::vector<float> mono;
+
+                                        while (capture_running.load() && ctx.active_pc_session.load() == my_session) {
+                                            UINT32 packet_frames = 0;
+                                            if (FAILED(capture_client->GetNextPacketSize(&packet_frames))) break;
+                                            if (packet_frames == 0) {
+                                                Sleep(15);
+                                                continue;
+                                            }
+                                            while (packet_frames > 0 && capture_running.load() && ctx.active_pc_session.load() == my_session) {
+                                                BYTE* pdata = nullptr;
+                                                UINT32 num_frames = 0;
+                                                DWORD flags = 0;
+                                                if (FAILED(capture_client->GetBuffer(&pdata, &num_frames, &flags, nullptr, nullptr))) break;
+
+                                                if (num_frames > 0) {
+                                                    mono.resize(num_frames);
+                                                    if ((flags & AUDCLNT_BUFFERFLAGS_SILENT) || !pdata) {
+                                                        std::fill(mono.begin(), mono.end(), 0.0f);
+                                                    } else if (is_float) {
+                                                        const float* fp = reinterpret_cast<const float*>(pdata);
+                                                        for (UINT32 f = 0; f < num_frames; ++f) {
+                                                            float sum = 0.0f;
+                                                            for (int c = 0; c < channels; ++c) sum += fp[f * channels + c];
+                                                            mono[f] = sum / static_cast<float>(channels);
+                                                        }
+                                                    } else if (is_int16) {
+                                                        const int16_t* ip = reinterpret_cast<const int16_t*>(pdata);
+                                                        for (UINT32 f = 0; f < num_frames; ++f) {
+                                                            float sum = 0.0f;
+                                                            for (int c = 0; c < channels; ++c) sum += static_cast<float>(ip[f * channels + c]) / 32768.0f;
+                                                            mono[f] = sum / static_cast<float>(channels);
+                                                        }
+                                                    } else {
+                                                        std::fill(mono.begin(), mono.end(), 0.0f);
+                                                    }
+
+                                                    std::vector<float> out_16k;
+                                                    out_16k.reserve(static_cast<size_t>(num_frames / step) + 4);
+                                                    while (src_pos < static_cast<double>(num_frames)) {
+                                                        size_t i0 = static_cast<size_t>(src_pos);
+                                                        size_t i1 = std::min(i0 + 1, static_cast<size_t>(num_frames - 1));
+                                                        float frac = static_cast<float>(src_pos - static_cast<double>(i0));
+                                                        out_16k.push_back(mono[i0] * (1.0f - frac) + mono[i1] * frac);
+                                                        src_pos += step;
+                                                    }
+                                                    src_pos -= static_cast<double>(num_frames);
+
+                                                    if (!out_16k.empty()) {
+                                                        std::lock_guard<std::mutex> lk(pcm_mutex);
+                                                        incoming_pcm.insert(incoming_pcm.end(), out_16k.begin(), out_16k.end());
+                                                    }
+                                                }
+
+                                                capture_client->ReleaseBuffer(num_frames);
+                                                if (FAILED(capture_client->GetNextPacketSize(&packet_frames))) break;
+                                            }
+                                        }
+                                        audio_client->Stop();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (pwfx) CoTaskMemFree(pwfx);
+            if (capture_client) capture_client->Release();
+            if (audio_client) audio_client->Release();
+            if (device) device->Release();
+            if (enumerator) enumerator->Release();
+            if (com_init) CoUninitialize();
+        });
+
+        // Esperar brevemente por posible fallo inmediato de inicializacion
+        for (int i = 0; i < 10 && !capture_failed.load(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        }
+        if (capture_failed.load()) {
+            capture_running.store(false);
+            if (cap_thread.joinable()) cap_thread.join();
+            std::string err_ev = "data: {\"type\":\"error\",\"error\":\"" + json_escape(capture_error) + "\"}\n\n";
+            send_str(sock, err_ev);
+            return;
+        }
+
+        if (!send_str(sock, "data: {\"type\":\"ready\"}\n\n")) {
+            capture_running.store(false);
+            if (cap_thread.joinable()) cap_thread.join();
+            return;
+        }
+
+        std::vector<float> pre_roll;
+        std::vector<float> speech_buf;
+        constexpr size_t MAX_PRE_ROLL = 4800;     // 300 ms a 16 kHz
+        constexpr size_t MIN_SPEECH_SAMPLES = 6400; // 400 ms
+        constexpr size_t MAX_SPEECH_SAMPLES = 72000; // 4.5 s maximo por bloque
+        bool has_speech = false;
+        auto last_speech_time = std::chrono::steady_clock::now();
+        auto last_ping_time = std::chrono::steady_clock::now();
+
+        auto flush_to_whisper = [&]() -> bool {
+            if (speech_buf.size() < MIN_SPEECH_SAMPLES) {
+                speech_buf.clear();
+                has_speech = false;
+                return true;
+            }
+            char text_buf[4096];
+            char lang_buf[32];
+            int n = 0;
+            {
+                std::lock_guard<std::mutex> slk(ctx.stt_mutex);
+                n = stt_whisper_transcribe(
+                    ctx.stt,
+                    speech_buf.data(),
+                    static_cast<int>(speech_buf.size()),
+                    req_lang.c_str(),
+                    text_buf, sizeof(text_buf),
+                    lang_buf, sizeof(lang_buf)
+                );
+            }
+            speech_buf.clear();
+            has_speech = false;
+            if (n > 0 && text_buf[0] != '\0') {
+                std::ostringstream ev;
+                ev << "data: {\"type\":\"transcript\",\"text\":\"" << json_escape(text_buf)
+                   << "\",\"lang\":\"" << json_escape(lang_buf) << "\"}\n\n";
+                if (!send_str(sock, ev.str())) {
+                    return false;
+                }
+                last_ping_time = std::chrono::steady_clock::now();
+            }
+            return true;
+        };
+
+        while (ctx.active_pc_session.load() == my_session && !capture_failed.load()) {
+            std::vector<float> chunk;
+            {
+                std::lock_guard<std::mutex> lk(pcm_mutex);
+                if (!incoming_pcm.empty()) {
+                    chunk.swap(incoming_pcm);
+                }
+            }
+
+            auto now = std::chrono::steady_clock::now();
+            if (!chunk.empty()) {
+                double sum_sq = 0.0;
+                for (float s : chunk) sum_sq += static_cast<double>(s) * static_cast<double>(s);
+                float rms = static_cast<float>(std::sqrt(sum_sq / static_cast<double>(chunk.size())));
+
+                if (rms > 0.008f) {
+                    if (!has_speech) {
+                        has_speech = true;
+                        if (!pre_roll.empty()) {
+                            speech_buf.insert(speech_buf.end(), pre_roll.begin(), pre_roll.end());
+                            pre_roll.clear();
+                        }
+                    }
+                    last_speech_time = now;
+                    speech_buf.insert(speech_buf.end(), chunk.begin(), chunk.end());
+                } else if (has_speech) {
+                    speech_buf.insert(speech_buf.end(), chunk.begin(), chunk.end());
+                } else {
+                    pre_roll.insert(pre_roll.end(), chunk.begin(), chunk.end());
+                    if (pre_roll.size() > MAX_PRE_ROLL) {
+                        pre_roll.erase(pre_roll.begin(), pre_roll.begin() + (pre_roll.size() - MAX_PRE_ROLL));
+                    }
+                }
+            }
+
+            if (has_speech) {
+                auto silence_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - last_speech_time).count();
+                if (speech_buf.size() >= MAX_SPEECH_SAMPLES ||
+                    (silence_ms >= 750 && speech_buf.size() >= MIN_SPEECH_SAMPLES)) {
+                    if (!flush_to_whisper()) break;
+                }
+            }
+
+            if (std::chrono::duration_cast<std::chrono::milliseconds>(now - last_ping_time).count() >= 1500) {
+                if (!send_str(sock, ": ping\n\n")) break;
+                last_ping_time = now;
+            }
+
+            std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        }
+
+        capture_running.store(false);
+        if (cap_thread.joinable()) cap_thread.join();
+        return;
+#else
+        send_json_error(sock, 501, "Not Implemented", "Captura de audio del PC disponible solo en Windows.");
+        return;
+#endif
     }
 
     // GET / -> servir local_translator.html si existe
@@ -892,6 +1254,7 @@ int main(int argc, char** argv) {
     std::string host = "127.0.0.1";
     int port = 8080;
     std::string model_path;
+    std::string stt_model_path;
     std::string alias = "translategemma-4b";
     int ctx_size = 4096;
     int threads = 0;
@@ -900,6 +1263,8 @@ int main(int argc, char** argv) {
         std::string arg = argv[i];
         if ((arg == "-m" || arg == "--model") && i + 1 < argc) {
             model_path = argv[++i];
+        } else if (arg == "--stt-model" && i + 1 < argc) {
+            stt_model_path = argv[++i];
         } else if (arg == "--host" && i + 1 < argc) {
             host = argv[++i];
         } else if ((arg == "-p" || arg == "--port") && i + 1 < argc) {
@@ -925,6 +1290,10 @@ int main(int argc, char** argv) {
 
     ServerContext ctx;
     ctx.model_path = fs::absolute(model_path).string();
+    if (stt_model_path.empty()) stt_model_path = auto_discover_stt_model();
+    if (!stt_model_path.empty() && fs::exists(stt_model_path)) {
+        ctx.stt_model_path = fs::absolute(stt_model_path).string();
+    }
     ctx.model_alias = alias.empty() ? fs::path(model_path).stem().string() : alias;
     ctx.n_ctx = ctx_size > 0 ? ctx_size : 4096;
     ctx.n_threads = threads > 0 ? threads : 0;
@@ -990,6 +1359,19 @@ int main(int argc, char** argv) {
             if (ctx.load_error.empty()) ctx.load_error = "Error al cargar el modelo GGUF.";
             ctx.state.store(EngineState::Failed);
             std::cerr << "[-] " << ctx.load_error << std::endl;
+        }
+
+        if (!ctx.stt_model_path.empty()) {
+            std::cout << "[*] Cargando Whisper STT: " << ctx.stt_model_path << std::endl;
+            stt_whisper_handle stt = stt_whisper_create();
+            if (stt && stt_whisper_init(stt, ctx.stt_model_path.c_str(), ctx.n_threads) == 0) {
+                ctx.stt = stt;
+                ctx.stt_ready.store(true);
+                std::cout << "[+] Whisper STT listo para audio del PC." << std::endl;
+            } else {
+                if (stt) stt_whisper_destroy(stt);
+                std::cerr << "[-] No se pudo cargar el modelo Whisper STT." << std::endl;
+            }
         }
     });
     loader.detach();
