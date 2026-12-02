@@ -352,6 +352,7 @@ struct ServerContext {
     std::string load_error;
     int n_ctx = 4096;
     int n_threads = 0;
+    int n_gpu_layers = 0;
 
     stt_whisper_handle stt = nullptr;
     std::mutex stt_mutex;
@@ -1258,6 +1259,8 @@ int main(int argc, char** argv) {
     std::string alias = "translategemma-4b";
     int ctx_size = 4096;
     int threads = 0;
+    int gpu_layers = 0;
+    bool no_stt = false;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -1275,11 +1278,19 @@ int main(int argc, char** argv) {
             ctx_size = std::atoi(argv[++i]);
         } else if ((arg == "-t" || arg == "--threads") && i + 1 < argc) {
             threads = std::atoi(argv[++i]);
+        } else if ((arg == "--gpu-layers" || arg == "-ngl") && i + 1 < argc) {
+            gpu_layers = std::atoi(argv[++i]);
+        } else if (arg == "--no-stt") {
+            no_stt = true;
         } else if (arg == "--cors") {
             // CORS siempre habilitado
         }
     }
 
+    if (gpu_layers < -1 || gpu_layers > 10000) {
+        std::cerr << "ERROR: --gpu-layers fuera de rango." << std::endl;
+        return 2;
+    }
     if (model_path.empty()) {
         model_path = auto_discover_model();
     }
@@ -1290,13 +1301,14 @@ int main(int argc, char** argv) {
 
     ServerContext ctx;
     ctx.model_path = fs::absolute(model_path).string();
-    if (stt_model_path.empty()) stt_model_path = auto_discover_stt_model();
+    if (!no_stt && stt_model_path.empty()) stt_model_path = auto_discover_stt_model();
     if (!stt_model_path.empty() && fs::exists(stt_model_path)) {
         ctx.stt_model_path = fs::absolute(stt_model_path).string();
     }
     ctx.model_alias = alias.empty() ? fs::path(model_path).stem().string() : alias;
     ctx.n_ctx = ctx_size > 0 ? ctx_size : 4096;
     ctx.n_threads = threads > 0 ? threads : 0;
+    ctx.n_gpu_layers = gpu_layers;
 
     ensure_network_init();
 
@@ -1340,6 +1352,8 @@ int main(int argc, char** argv) {
     std::cout << "[*] Modelo:   " << ctx.model_path << std::endl;
     std::cout << "[*] Alias:    " << ctx.model_alias << std::endl;
     std::cout << "[*] Contexto: " << ctx.n_ctx << std::endl;
+    std::cout << "[*] GPU layers: " << ctx.n_gpu_layers << std::endl;
+    if (no_stt) std::cout << "[*] STT: deshabilitado" << std::endl;
     std::cout << "[+] HTTP:     http://" << host << ":" << port << "/v1" << std::endl;
     std::cout << "[*] Cargando modelo GGUF en memoria..." << std::endl;
 
@@ -1347,7 +1361,7 @@ int main(int argc, char** argv) {
         llm_comms::Config cfg;
         cfg.model_path = ctx.model_path;
         cfg.n_ctx = ctx.n_ctx;
-        cfg.n_gpu_layers = 0;
+        cfg.n_gpu_layers = ctx.n_gpu_layers;
         cfg.n_threads = ctx.n_threads;
         cfg.verbose = false;
 
